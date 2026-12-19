@@ -1,4 +1,4 @@
-import type { AircraftActionId } from '@/config/fleet.catalog';
+import type { AircraftCommand } from '@/config/fleet.catalog';
 import { useSyncExternalStore } from 'react';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { Gamepad2, Keyboard } from 'lucide-react';
@@ -17,7 +17,7 @@ function watchGamepads(notify: () => void) {
 
 interface ShortcutProps {
   retractable: boolean;
-  action?: AircraftActionId | null;
+  action?: AircraftCommand | null;
   shots: readonly { id: number }[];
   getGamepadConnected: () => boolean;
   dismiss: () => void;

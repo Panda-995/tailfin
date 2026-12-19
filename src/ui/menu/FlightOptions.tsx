@@ -37,8 +37,9 @@ export function FlightOptions({
   close,
 }: OptionProps & { close: () => void }) {
   const { t, format } = useUi();
-  const action = FLEET[p.aircraft].action;
-  const actionBusy = action && h.getAircraftAction()?.busy;
+  const status = FLEET[p.aircraft].action ? h.getAircraftAction() : null;
+  const action = status?.command ?? FLEET[p.aircraft].action;
+  const actionBusy = status?.busy;
   const gear = FLEET[p.aircraft].retractableGear ? h.getGearState() : null;
   const [showKeys, setShowKeys] = useState(false);
   const shots = CAMERA_SHOTS.filter(({ mode }) => supportsCamera(p.aircraft, mode));

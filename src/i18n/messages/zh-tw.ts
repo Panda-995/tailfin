@@ -179,6 +179,10 @@ export const messages = {
     formation: '地標跟拍',
   },
   action: {
+    launch: '發射暴風雪號',
+    launchBusy: '暴風雪號正在升空',
+    restore: '重新搭載暴風雪號',
+    restoreBusy: '正在重新搭載',
     airdrop: '空投物資',
     airdropBusy: '正在空投',
     camera: '自動跟拍',

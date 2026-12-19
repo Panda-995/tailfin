@@ -1,14 +1,16 @@
 import type * as THREE from 'three/webgpu';
-import { bindJetControls } from '../../jet-controls';
-import type { AircraftRigUpdateInput } from '../../runtime';
+import { bindJetControls } from './jet-controls';
+import type { AircraftRigUpdateInput } from './runtime';
 
 export function bindTransportControls(root: THREE.Object3D) {
   const jets = bindJetControls(root, (leg) => {
     const travel: unknown = leg.userData['retractM'];
     if (typeof travel !== 'number') return;
-    const base = leg.position.y;
+    const { x, y } = leg.position;
+    const tuck: unknown = leg.userData['tuckM'];
     return (t) => {
-      leg.position.y = base + travel * t;
+      leg.position.y = y + travel * t;
+      if (typeof tuck === 'number') leg.position.x = x + tuck * t ** 3;
     };
   });
   const left = root.getObjectByName('ColumnL');

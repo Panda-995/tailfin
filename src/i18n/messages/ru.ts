@@ -182,6 +182,10 @@ export const messages = {
     formation: 'Пролёт',
   },
   action: {
+    launch: 'Запустить «Буран»',
+    launchBusy: 'Запуск «Бурана»',
+    restore: 'Вернуть «Буран» на борт',
+    restoreBusy: 'Установка «Бурана»',
     airdrop: 'Сбросить груз',
     airdropBusy: 'Идёт сброс груза',
     camera: 'Следить за действием',

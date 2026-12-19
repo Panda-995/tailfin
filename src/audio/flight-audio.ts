@@ -1,5 +1,6 @@
 import type { AircraftActionSound } from '@/gameplay/aircraft-action';
 import { createAirdropSound } from './airdrop';
+import { createLaunchSound } from './launch';
 import { listenerMix } from './listener-mix';
 import type { SoundscapeLike } from '@engine/core/viewport-controls';
 import type {
@@ -43,6 +44,7 @@ export function createFlightAudio(): FlightAudioController {
   let prepared = prepareEngineAudio();
   let graph: AudioGraph | null = null;
   let airdrop: ReturnType<typeof createAirdropSound> | undefined;
+  let launch: ReturnType<typeof createLaunchSound> | undefined;
   let _muted = false;
   let effectsVolume = 0.68;
 
@@ -171,6 +173,13 @@ export function createFlightAudio(): FlightAudioController {
       airdrop.dispose();
       airdrop = undefined;
     }
+    if (action?.kind === 'launch') {
+      launch ??= createLaunchSound(graph);
+      launch.update(action, mix.cabin, dt === 0);
+    } else if (launch) {
+      launch.dispose();
+      launch = undefined;
+    }
     for (let i = pending.length - 1; i >= 0; i--) {
       const sound = pending[i]!;
       sound.delay -= dt;
@@ -211,6 +220,7 @@ export function createFlightAudio(): FlightAudioController {
 
     if (graph) {
       airdrop?.dispose();
+      launch?.dispose();
       disposeAudioGraph(graph);
       graph = null;
     }

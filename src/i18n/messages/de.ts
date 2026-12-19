@@ -182,6 +182,10 @@ export const messages = {
     formation: 'Überflug',
   },
   action: {
+    launch: 'Buran starten',
+    launchBusy: 'Buran startet',
+    restore: 'Buran wieder aufsetzen',
+    restoreBusy: 'Buran wird aufgesetzt',
     airdrop: 'Hilfsgüter abwerfen',
     airdropBusy: 'Abwurf läuft',
     camera: 'Aktionen mit Kamera verfolgen',

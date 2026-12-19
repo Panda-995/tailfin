@@ -1,3 +1,4 @@
+import { ease } from '@engine/core/math';
 import * as THREE from 'three/webgpu';
 import type { DisposableBag } from '@engine/core/disposable';
 import type { AircraftAction, AircraftEnvironment } from '../../runtime';
@@ -7,7 +8,6 @@ import {
   type AirMass,
   distanceToLip,
   doorTravel,
-  ease,
   FallingLoad,
   LAST_RELEASE,
   RAMP_OPEN,

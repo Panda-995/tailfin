@@ -1,6 +1,7 @@
 import { PISTON_AUDIO, TURBOFAN_AUDIO, type AudioProfile } from './audio-profiles';
 import {
   HEAVY_CAMERA,
+  SUPER_HEAVY_CAMERA,
   LIGHT_CAMERA,
   TRANSPORT_CAMERA,
   resolveCamera,
@@ -9,6 +10,7 @@ import {
 import { AIRCRAFT_NODES } from './cirrus-nodes';
 import {
   HEAVY_CRUISE,
+  SUPER_HEAVY_CRUISE,
   LIGHT_CRUISE,
   TRANSPORT_CRUISE,
   type FlightProfile,
@@ -16,7 +18,8 @@ import {
 import type { LiveryId } from './liveries.catalog';
 import type { CameraMode } from '@/contracts';
 
-export type AircraftActionId = 'airdrop';
+export type AircraftActionId = 'airdrop' | 'launch';
+export type AircraftCommand = AircraftActionId | 'restore';
 
 export interface AircraftDefinition {
   readonly manufacturer: string;
@@ -47,6 +50,7 @@ export interface AircraftDefinition {
 }
 
 const SR22T = 'aircraft/sr22t';
+const AN225 = 'aircraft/an-225';
 const C17 = 'aircraft/c-17';
 const A350 = 'aircraft/a350-1000';
 const cirrusTexture = <Name extends string>(name: Name) =>
@@ -191,6 +195,75 @@ export const FLEET = {
         'DeploymentBag',
         'Supplies',
         'DistantSupplies',
+      ],
+    },
+  },
+  'an-225': {
+    manufacturer: 'Antonov',
+    model: 'An-225 Mriya',
+    tag: 'CCCP-82060',
+    family: 'transport',
+    action: 'launch',
+    span: 88.4,
+    retractableGear: true,
+    liveries: ['bourget', 'antonov', 'glacier', 'meridian'],
+    art: AN225,
+    motion: SUPER_HEAVY_CRUISE,
+    camera: SUPER_HEAVY_CAMERA,
+    audio: {
+      ...TURBOFAN_AUDIO,
+      turbofans: {
+        stationsM: [-10.82, 10.82, -19.12, 19.12, -26.69, 26.69],
+        blades: 33,
+        gain: 1.09,
+      },
+      cabinCutoffHz: 875,
+    },
+    effects: { shadowHalfExtentM: 55, wingLights: { rightM: 44.072, upM: 0.571, aftM: 6.771 } },
+    assets: {
+      model: AN225 + '/an-225.glb',
+      textures: {},
+      requiredNodes: [
+        'Airframe',
+        'FlightDeck',
+        'Pilot_Eye_Anchor',
+        'ColumnL',
+        'ColumnR',
+        'ThrustLevers',
+        'Rotor_L1',
+        'Rotor_L2',
+        'Rotor_L3',
+        'Rotor_R1',
+        'Rotor_R2',
+        'Rotor_R3',
+        'JetFlapL1',
+        'JetFlapR1',
+        'JetRollL5',
+        'JetRollR5',
+        'JetPitchL1',
+        'JetPitchR1',
+        'JetYawL3',
+        'JetYawR3',
+        'MainGearL',
+        'MainGearR',
+        'NoseGearL',
+        'NoseGearR',
+        'DoorMainLegL',
+        'DoorMainLegR',
+        'DoorNoseFrontL',
+        'DoorNoseFrontR',
+        'DoorNoseLegL',
+        'DoorNoseLegR',
+        'DoorNoseAftL',
+        'DoorNoseAftR',
+        'Buran',
+        'Orbiter101',
+        'ExhaustL',
+        'ExhaustR',
+        'SaddleFrame',
+        'SeatBow',
+        'SeatL',
+        'SeatR',
       ],
     },
   },

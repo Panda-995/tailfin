@@ -1,4 +1,4 @@
-import type { AircraftActionId } from './fleet.catalog';
+import type { AircraftCommand } from './fleet.catalog';
 
 export const FLIGHT_KEYS = {
   up: ['KeyW', 'ArrowUp'],
@@ -70,11 +70,11 @@ function systems(retractable: boolean, gear: string, flaps: string) {
     : ([[`${flaps} / ${gear}`, 'flight.flaps']] as const);
 }
 
-function actionShortcut(action: AircraftActionId | null, key: string) {
+function actionShortcut(action: AircraftCommand | null, key: string) {
   return action ? ([[key, `action.${action}`]] as const) : [];
 }
 
-export function flightShortcuts(retractable: boolean, action: AircraftActionId | null = null) {
+export function flightShortcuts(retractable: boolean, action: AircraftCommand | null = null) {
   const k = FLIGHT_KEYS;
   return [
     [paired(k.up, k.down), 'keys.pitch'],
@@ -88,7 +88,7 @@ export function flightShortcuts(retractable: boolean, action: AircraftActionId |
   ] as const;
 }
 
-export function gamepadShortcuts(retractable: boolean, action: AircraftActionId | null = null) {
+export function gamepadShortcuts(retractable: boolean, action: AircraftCommand | null = null) {
   const p = STANDARD_PAD;
   return [
     [`${p.flight.name} ↓ ↑`, 'keys.pitch'],

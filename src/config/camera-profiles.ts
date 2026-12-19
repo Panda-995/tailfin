@@ -16,7 +16,10 @@ type WingMount =
 export interface CameraProfile {
   readonly formationSpanM: number;
   readonly exterior: Readonly<
-    Record<'chase' | 'airToAir' | 'valley', { readonly distance: number; readonly lead: number }>
+    Record<
+      'chase' | 'airToAir' | 'valley',
+      { readonly distance: number; readonly lead: number; readonly minAspect?: number }
+    >
   >;
   readonly cockpit: {
     readonly pitchDeg: number;
@@ -65,6 +68,17 @@ export const TRANSPORT_CAMERA: CameraProfile = {
   },
   cockpit: { pitchDeg: -13, fov: 65, shadowHalfExtentM: 2.6, eyeOffsetM: [0, 0, 0] },
   wing: { kind: 'wing', eyeM: [-27.59, -0.99, -3.68], targetM: [-3.75, 0.32, -7.33], fov: 58 },
+};
+
+export const SUPER_HEAVY_CAMERA: CameraProfile = {
+  formationSpanM: 89,
+  exterior: {
+    chase: { distance: 8.24, lead: 4.31, minAspect: 1.1 },
+    airToAir: { distance: 9.58, lead: 6.58, minAspect: 1.46 },
+    valley: { distance: 8.6, lead: 6.12, minAspect: 0.93 },
+  },
+  cockpit: { pitchDeg: -15, fov: 69, shadowHalfExtentM: 2.8, eyeOffsetM: [0, 0, 0] },
+  wing: { kind: 'wing', eyeM: [-45.8, 5.68, 10.54], targetM: [-4.14, 5.72, -7.78], fov: 51 },
 };
 
 export function resolveCamera(profile: CameraProfile, mode: CameraMode): CameraMode {

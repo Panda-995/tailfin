@@ -47,6 +47,7 @@ export interface MotionControls {
 }
 
 export interface MotionStep extends MotionControls {
+  readonly actionClimbM?: number;
   readonly dt: number;
   readonly elapsed: number;
   readonly weather: WeatherPreset;

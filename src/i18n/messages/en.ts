@@ -179,6 +179,10 @@ export const messages = {
     formation: 'Landmark chase',
   },
   action: {
+    launch: 'Launch Buran',
+    launchBusy: 'Launching Buran',
+    restore: 'Restore Buran',
+    restoreBusy: 'Restoring Buran',
     airdrop: 'Airdrop supplies',
     airdropBusy: 'Airdrop in progress',
     camera: 'Follow aircraft actions',

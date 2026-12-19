@@ -136,6 +136,26 @@ export const HEAVY_CRUISE = {
   },
 } as const satisfies FlightProfile;
 
+export const SUPER_HEAVY_CRUISE = {
+  ...HEAVY_CRUISE,
+  minimumKt: 203,
+  cruiseKt: 432,
+  maximumKt: 459,
+  fullFlaps: { minimumKt: 143, cruiseKt: 173, maximumKt: 205 },
+  speedResponse: 0.072,
+  turbulence: 0.39,
+  throttle: { ...HEAVY_CRUISE.throttle, trim: 0.904 },
+  pitch: { curve: 'path', trimRad: 0.029 },
+  longitudinal: {
+    ...HEAVY_CRUISE.longitudinal,
+    rate: 6.4,
+    acceleration: 16,
+    noseUp: 14,
+    ramp: 0.89,
+  },
+  lateral: { ...HEAVY_CRUISE.lateral, bank: 23, rate: 8.7, acceleration: 22, ramp: 0.87 },
+} as const satisfies FlightProfile;
+
 export const TRANSPORT_CRUISE = {
   ...HEAVY_CRUISE,
   minimumKt: 185,

@@ -115,6 +115,7 @@ export interface AudioGraph {
   readonly avionicsFanGain: GainNode;
   readonly brownBuffer: AudioBuffer;
   readonly pinkBuffer: AudioBuffer;
+  readonly whiteBuffer: AudioBuffer;
   readonly softClipCurve: Float32Array<ArrayBuffer>;
   readonly sources: AudioScheduledSourceNode[];
 }
@@ -375,6 +376,7 @@ export function createAudioGraph(
       avionicsFanGain,
       brownBuffer,
       pinkBuffer,
+      whiteBuffer,
       softClipCurve,
       sources,
     };

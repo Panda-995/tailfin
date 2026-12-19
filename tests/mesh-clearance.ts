@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { AircraftRigUpdateInput } from '@/aircraft/runtime';
 
 type Face = { triangle: THREE.Triangle; box: THREE.Box3 };
 const cachedFaces = new WeakMap<THREE.BufferGeometry, Face[]>();
@@ -65,4 +66,41 @@ export function meshes(root: THREE.Object3D) {
   const parts = root.getObjectsByProperty('isMesh', true) as THREE.Mesh[];
   for (const part of parts) part.geometry.computeBoundingBox();
   return parts;
+}
+
+export const materialName = (mesh: THREE.Mesh) =>
+  Array.isArray(mesh.material) ? '' : mesh.material.name;
+
+export function gearIntersections(
+  scene: THREE.Object3D,
+  drive: (input: AircraftRigUpdateInput) => void,
+  hull: THREE.Mesh[],
+  tires: THREE.Mesh[],
+) {
+  const hits = new Set<string>();
+  for (let i = 0; i <= 64; i++) {
+    const gear = i / 64;
+    drive({
+      gearActual: gear,
+      dt: 0,
+      elapsed: 0,
+      rpm: 0,
+      throttle: 0,
+      flapsActual: 0,
+      aileronDeflection: 0,
+      elevatorDeflection: 0,
+      rudderDeflection: 0,
+      weather: 'sky-clear',
+      cameraMode: 'chase',
+    });
+    scene.updateMatrixWorld(true);
+    for (const tire of tires) {
+      for (const part of hull) {
+        if (intersects(tire, part))
+          hits.add([tire.parent?.name, part.parent?.name, materialName(part), gear].join(' / '));
+      }
+    }
+  }
+
+  return [...hits];
 }

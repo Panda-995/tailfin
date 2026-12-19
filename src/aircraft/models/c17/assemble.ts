@@ -6,7 +6,8 @@ import type { Airframe, AssemblyContext } from '../../runtime';
 import { createAirdrop } from './airdrop';
 import { bundleFabric, compressionPad, holdLining } from './cargo-finishes';
 import { transportRig } from './paint';
-import { glazing, weatherPanels } from './airframe-finishes';
+import { glazing } from '../../glazing';
+import { weatherPanels } from './airframe-finishes';
 
 export async function assemble(context: AssemblyContext<'c-17'>): Promise<Airframe> {
   const { bag, params, card, loadModel } = context;

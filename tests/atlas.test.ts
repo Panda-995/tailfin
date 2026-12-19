@@ -89,6 +89,32 @@ function rigFlight(profile = FLEET[DEFAULT_AIRCRAFT].camera) {
 }
 
 describe('Camera mounts', () => {
+  it('fits the loaded carrier on return to exterior views in portrait and landscape', () => {
+    const outline = [
+      new Vector3(-44.2, 3, 11),
+      new Vector3(44.2, 3, 11),
+      new Vector3(0, 0, -42),
+      new Vector3(0, 0, 42),
+      new Vector3(0, 18, 16),
+      new Vector3(-15, 11, 40),
+      new Vector3(15, 11, 40),
+    ];
+    for (const mode of ['chase', 'airToAir', 'valley'] as const) {
+      for (const aspect of [390 / 844, 1, 1440 / 700, 16 / 9]) {
+        const { inputs, camera, frame, ac } = rigFlight(FLEET['an-225'].camera);
+        inputs.cameraMode = mode;
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        frame();
+        camera.updateMatrixWorld();
+        for (const point of outline) {
+          const { x, y } = point.clone().add(ac).project(camera);
+          expect(Math.max(Math.abs(x), Math.abs(y)), mode).toBeLessThan(0.9);
+        }
+      }
+    }
+  });
+
   it.each([
     { profile: FLEET.sr22t.camera, pitch: -4.5, cockpit: 60, side: 50, x: -7.95, near: 3.2 },
     { profile: FLEET['a350-1000'].camera, pitch: -13, cockpit: 66, side: 58, x: -3.11, near: 0.18 },

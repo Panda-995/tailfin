@@ -360,7 +360,7 @@ export function createFixedWingModel(
       pitchAxis,
       level,
       speedMps: engine.speedMps,
-      targetAltitudeM: effectiveTargetAltM,
+      targetAltitudeM: effectiveTargetAltM + (autopilot ? Math.max(0, input.actionClimbM ?? 0) : 0),
       heaveM: heave,
       pitch: profile.pitch,
       tuning: profile.longitudinal,

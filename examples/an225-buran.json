@@ -1,0 +1,68 @@
+{
+  "duration": 15,
+  "initialShot": 1,
+  "cues": [
+    {
+      "at": 0,
+      "call": "setAircraft",
+      "args": ["an-225"]
+    },
+    {
+      "at": 0,
+      "call": "teleportToLocation",
+      "args": [
+        {
+          "label": "Lofoten",
+          "lat": 68,
+          "lon": 13,
+          "headingDeg": 72,
+          "recommendedAltM": 5000
+        }
+      ],
+      "spanMeters": 17200
+    },
+    {
+      "at": 0,
+      "call": "setWeather",
+      "args": ["golden-cumulus"]
+    },
+    {
+      "at": 0,
+      "call": "setCloudCoverage",
+      "args": [0.43]
+    },
+    {
+      "at": 0,
+      "call": "setTimeOfDay",
+      "args": [7.2, 12]
+    },
+    {
+      "at": 0,
+      "call": "setAutopilot",
+      "args": [true]
+    },
+    {
+      "at": 0,
+      "call": "setActionCamera",
+      "args": [true]
+    },
+    {
+      "at": 0,
+      "shot": 1
+    },
+    {
+      "at": 0,
+      "duration": 1.7,
+      "orbit": [68, -14],
+      "zoom": -152
+    },
+    {
+      "at": 1.8,
+      "call": "triggerAircraftAction"
+    },
+    {
+      "at": 12,
+      "call": "triggerAircraftAction"
+    }
+  ]
+}

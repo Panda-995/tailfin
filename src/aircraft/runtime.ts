@@ -37,6 +37,8 @@ export interface AircraftAction {
   readonly id: AircraftActionId;
   readonly world: THREE.Object3D;
   readonly following: boolean;
+  /** Temporary climb command above the usual altitude target, autopilot only. */
+  readonly climbM?: number;
   readonly sound?: AircraftActionSound | undefined;
   readonly shadowFocus?: THREE.Vector3 | undefined;
   /** Prepare transient meshes with the live scene's lighting and sample count offscreen. */

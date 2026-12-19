@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { clamp, wrapAngleRad } from '@engine/core/math';
-import { ease, FIRST_RELEASE, lineTension } from '@/gameplay/airdrop';
+import { clamp, ease, wrapAngleRad } from '@engine/core/math';
+import { FIRST_RELEASE, lineTension } from '@/gameplay/airdrop';
 import type { CameraMode } from '@/contracts';
 
 interface LeadLoad {

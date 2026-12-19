@@ -183,6 +183,10 @@ export const messages = {
     formation: 'Survol suivi',
   },
   action: {
+    launch: 'Lancer Bourane',
+    launchBusy: 'Lancement de Bourane',
+    restore: 'Remettre Bourane en place',
+    restoreBusy: 'Remise en place de Bourane',
     airdrop: 'Larguer les colis',
     airdropBusy: 'Largage en cours',
     camera: 'Suivre les actions en caméra',

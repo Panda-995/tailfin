@@ -1,6 +1,6 @@
+import { ease } from '@engine/core/math';
 import {
   doorTravel,
-  ease,
   LAST_RELEASE,
   RAMP_OPEN,
   UNLATCH,
@@ -9,20 +9,13 @@ import {
   ROLLER_START,
   ROLLER_ACCELERATION_TIME,
 } from '@/gameplay/airdrop';
-import type { AircraftActionSound } from '@/gameplay/aircraft-action';
+import type { AirdropSound } from '@/gameplay/aircraft-action';
 import type { AudioGraph } from './engine-synth';
 import { SPEED_OF_SOUND_MPS } from './thunder';
-
-function pulse(t: number, length: number) {
-  return t < 0 ? 0 : (1 - Math.exp(-t * 115)) * Math.exp(-t / length);
-}
-
-function proximity(metres: number, range: number) {
-  return 1 / Math.hypot(1, metres / range);
-}
+import { createActionBus, proximity, pulse } from './action-bus';
 
 /** Derive the envelopes from simulated time. No queued one-shots can outlive a pause or reset. */
-export function airdropLevels(input: AircraftActionSound, cabin: boolean) {
+export function airdropLevels(input: AirdropSound, cabin: boolean) {
   const t = input.time;
   const near = proximity(input.distanceM, 34) * (cabin ? 0.18 : 1);
   const open = rampTravel(t);
@@ -60,28 +53,8 @@ export function airdropLevels(input: AircraftActionSound, cabin: boolean) {
 }
 
 export function createAirdropSound(graph: AudioGraph) {
-  const { ctx, pinkBuffer, brownBuffer, compressor } = graph;
-  const output = ctx.createGain();
-  output.gain.value = 0;
-  output.connect(compressor);
-  const image = ctx.createStereoPanner();
-  image.connect(output);
-  const sources: AudioBufferSourceNode[] = [];
-  function layer(buffer: AudioBuffer, hz: number, q: number, to: AudioNode = output) {
-    const generator = ctx.createBufferSource();
-    generator.buffer = buffer;
-    generator.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = hz;
-    filter.Q.value = q;
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    generator.connect(filter).connect(gain).connect(to);
-    generator.start(0, 0.43 + sources.length * 1.32);
-    sources.push(generator);
-    return { gain: gain.gain, pitch: filter.frequency };
-  }
+  const { pinkBuffer, brownBuffer } = graph;
+  const { layer, image, setPaused, send, dispose } = createActionBus(graph);
   const roar = layer(brownBuffer, 147, 0.67);
   const hydraulic = layer(pinkBuffer, 383, 13);
   const rollers = layer(pinkBuffer, 651, 2.53);
@@ -89,12 +62,9 @@ export function createAirdropSound(graph: AudioGraph) {
   const flutter = layer(pinkBuffer, 1627, 0.74, image);
   const pressure = layer(brownBuffer, 79, 0.82, image);
   return {
-    update(input: AircraftActionSound, cabin: boolean, paused: boolean) {
-      const now = ctx.currentTime;
+    update(input: AirdropSound, cabin: boolean, paused: boolean) {
       const level = airdropLevels(input, cabin);
-      const send = (param: AudioParam, value: number, tau = 0.037) =>
-        param.setTargetAtTime(value, now, tau);
-      send(output.gain, paused ? 0 : 1, 0.014);
+      setPaused(paused);
       send(roar.gain, level.wind * 0.85, 0.13);
       send(hydraulic.gain, level.motor * 0.73);
       send(hydraulic.pitch, 348 + level.motor * 147, 0.09);
@@ -105,11 +75,6 @@ export function createAirdropSound(graph: AudioGraph) {
       send(pressure.gain, level.billow * 1.74, 0.019);
       send(image.pan, level.pan, 0.065);
     },
-    dispose() {
-      const now = ctx.currentTime;
-      output.gain.setTargetAtTime(0, now, 0.01);
-      for (const source of sources) source.stop(now + 0.09);
-      sources[0]!.addEventListener('ended', () => output.disconnect(), { once: true });
-    },
+    dispose,
   };
 }

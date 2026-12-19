@@ -182,6 +182,10 @@ export const messages = {
     formation: 'Sobrevuelo',
   },
   action: {
+    launch: 'Lanzar el Burán',
+    launchBusy: 'Lanzando el Burán',
+    restore: 'Volver a montar el Burán',
+    restoreBusy: 'Montando el Burán',
     airdrop: 'Lanzar suministros',
     airdropBusy: 'Lanzamiento en curso',
     camera: 'Seguir acciones con la cámara',

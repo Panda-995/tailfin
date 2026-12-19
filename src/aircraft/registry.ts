@@ -5,7 +5,7 @@ import { ASSET_BASE } from '@/config/constants';
 import { FLEET } from '@/config/fleet.catalog';
 import type { AircraftId } from '@/contracts';
 import { bindAirbusControls } from './models/a350/animation';
-import { bindTransportControls } from './models/c17/animation';
+import { bindTransportControls } from './transport-controls';
 import { bindCirrusControls } from './models/sr22t/animation';
 import type {
   AircraftRigUpdateInput,
@@ -23,6 +23,10 @@ interface AircraftModule<Id extends AircraftId> {
 export const AIRCRAFT_MODULES: { readonly [Id in AircraftId]: AircraftModule<Id> } = {
   'c-17': {
     load: () => import('./models/c17/assemble'),
+    bindControls: bindTransportControls,
+  },
+  'an-225': {
+    load: () => import('./models/an225/assemble'),
     bindControls: bindTransportControls,
   },
   sr22t: {

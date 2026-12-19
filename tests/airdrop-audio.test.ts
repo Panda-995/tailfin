@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { airdropLevels } from '@/audio/airdrop';
 import { SPEED_OF_SOUND_MPS } from '@/audio/thunder';
 import { FIRST_RELEASE, RAMP_OPEN, ROLLER_START, DOOR_CLOSED } from '@/gameplay/airdrop';
-import type { AircraftActionSound } from '@/gameplay/aircraft-action';
+import type { AirdropSound } from '@/gameplay/aircraft-action';
 
-function hear(time: number, loads: AircraftActionSound['loads'] = [], cabin = false) {
+function hear(time: number, loads: AirdropSound['loads'] = [], cabin = false) {
   return airdropLevels({ kind: 'airdrop', time, distanceM: 0, loads }, cabin);
 }
 

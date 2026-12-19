@@ -393,8 +393,10 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     }
 
     if (cameraMode === 'chase' || cameraMode === 'airToAir' || cameraMode === 'valley') {
-      desiredOffset.multiplyScalar(exterior[cameraMode].distance);
-      desiredTargetOffset.multiplyScalar(exterior[cameraMode].lead);
+      const { distance, lead, minAspect = 0 } = exterior[cameraMode];
+      const fit = Math.max(1, minAspect / Math.max(0.25, camera.aspect));
+      desiredOffset.multiplyScalar(distance * fit);
+      desiredTargetOffset.multiplyScalar(lead);
     }
     if (snap) {
       smoothCamOffset.copy(desiredOffset);

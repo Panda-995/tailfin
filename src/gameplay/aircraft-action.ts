@@ -1,4 +1,7 @@
+import type { AircraftCommand } from '@/config/fleet.catalog';
+
 export interface AircraftActionStatus {
+  readonly command?: AircraftCommand;
   readonly busy: boolean;
   readonly following: boolean;
   readonly elapsedSeconds: number;
@@ -10,7 +13,18 @@ export interface AircraftActionControls {
   setActionCamera(enabled: boolean): void;
 }
 
-export interface AircraftActionSound {
+export type AircraftActionSound = AirdropSound | LaunchSound;
+
+export interface LaunchSound {
+  readonly kind: 'launch';
+  readonly time: number;
+  readonly distanceM: number;
+  readonly rangeM: number;
+  readonly pan: number;
+  readonly restoring: boolean;
+}
+
+export interface AirdropSound {
   readonly kind: 'airdrop';
   readonly time: number;
   readonly distanceM: number;

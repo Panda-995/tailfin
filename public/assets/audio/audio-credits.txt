@@ -17,6 +17,6 @@ A band-limited excerpt of a piston engine run-up, looped and repitched with thro
 cabin.mp3 and flaps.mp3 • A350-900 approach to Vienna by Marschal
 https://freesound.org/people/Marschal/sounds/787790/
 CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
-Filtered, cropped, faded and levelled cabin and flap sounds. The A350-1000 and C-17 layer these recordings with synthesized wind and two or four turbofans, respectively. The C-17 cargo bay and parachute sounds are synthesized.
+Filtered, cropped, faded and levelled cabin and flap sounds. Jet aircraft layer these recordings with synthesized wind and a separate sound source for each turbofan. Tailfin synthesizes the C-17 cargo bay and parachute sounds, the An-225 release mechanism and Buran’s ignition and exhaust.
 
 Online stations stream live from the named broadcasters on selection. Their programs are not included in the project.

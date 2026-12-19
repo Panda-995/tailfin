@@ -179,6 +179,10 @@ export const messages = {
     formation: '名所を追尾',
   },
   action: {
+    launch: 'ブランを発射',
+    launchBusy: 'ブラン発射中',
+    restore: 'ブランを再搭載',
+    restoreBusy: 'ブランを再搭載中',
     airdrop: '物資を投下',
     airdropBusy: '投下中',
     camera: 'アクションをカメラで追う',

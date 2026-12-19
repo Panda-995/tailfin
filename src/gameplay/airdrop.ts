@@ -1,4 +1,4 @@
-import { clamp } from '@engine/core/math';
+import { ease } from '@engine/core/math';
 
 export const LOAD_COUNT = 12;
 const RETENTION_RADIUS_M = 12_000;
@@ -19,11 +19,6 @@ export const LAST_RELEASE = releaseTime(LOAD_COUNT - 1);
 const cleared = LAST_RELEASE + 0.5;
 export const DOOR_CLOSED = cleared + 1.94;
 export const ACTION_DURATION = DOOR_CLOSED + 0.24;
-
-export function ease(start: number, end: number, t: number) {
-  const f = clamp((t - start) / (end - start), 0, 1);
-  return f * f * f * (10 + f * (6 * f - 15));
-}
 
 export function rampTravel(t: number) {
   return ease(UNLATCH + 0.12, RAMP_OPEN, t) - ease(cleared, DOOR_CLOSED - 0.19, t);

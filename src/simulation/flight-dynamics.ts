@@ -38,6 +38,7 @@ export interface CreateFlightDynamicsOptions {
   initialAutopilot?: boolean;
   initialTargetAltM?: number;
   onAircraftAction?: () => void;
+  getActionClimbM?: () => number;
   isActionView?: () => boolean;
   onSelectView?: () => void;
   onActionDrag?: (dx: number, dy: number) => boolean;
@@ -297,6 +298,7 @@ export function createFlightDynamics(
       weather,
       inCloud,
       ...controls,
+      actionClimbM: piloted ? (options.getActionClimbM?.() ?? 0) : 0,
       turnResponse: input.turnResponse,
       autoLevel: input.autoLevel,
     });

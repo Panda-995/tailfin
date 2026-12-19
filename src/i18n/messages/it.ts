@@ -182,6 +182,10 @@ export const messages = {
     formation: 'Sorvolo',
   },
   action: {
+    launch: 'Lancia Buran',
+    launchBusy: 'Lancio di Buran',
+    restore: 'Rimonta Buran',
+    restoreBusy: 'Montaggio di Buran',
     airdrop: 'Lancia aiuti',
     airdropBusy: 'Lancio in corso',
     camera: 'Segui le azioni con la camera',

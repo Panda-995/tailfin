@@ -152,6 +152,7 @@ export async function createFlight(
     {
       domElement: canvas,
       onAircraftAction: triggerAircraftAction,
+      getActionClimbM: () => fleet.action?.climbM ?? 0,
       onSelectView: releaseView,
       onActionDrag: (dx, dy) => inspectAction((a) => a.orbit(dx, dy)),
       onActionZoom: (delta) => inspectAction((a) => a.zoom(delta)),

@@ -182,6 +182,10 @@ export const messages = {
     formation: 'Przelot',
   },
   action: {
+    launch: 'Wystrzel Burana',
+    launchBusy: 'Start Burana',
+    restore: 'Zamocuj Burana ponownie',
+    restoreBusy: 'Mocowanie Burana',
     airdrop: 'Zrzuć zapasy',
     airdropBusy: 'Zrzut w toku',
     camera: 'Śledź akcję kamerą',

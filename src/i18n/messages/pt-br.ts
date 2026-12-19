@@ -182,6 +182,10 @@ export const messages = {
     formation: 'Sobrevoo',
   },
   action: {
+    launch: 'Lançar o Buran',
+    launchBusy: 'Lançando o Buran',
+    restore: 'Reacoplar o Buran',
+    restoreBusy: 'Reacoplando o Buran',
     airdrop: 'Lançar suprimentos',
     airdropBusy: 'Lançamento em curso',
     camera: 'Acompanhar ações com a câmera',

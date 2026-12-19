@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT_CRUISE, HEAVY_CRUISE, type FixedWingProfile } from '@/config/flight-profiles';
+import {
+  LIGHT_CRUISE,
+  HEAVY_CRUISE,
+  SUPER_HEAVY_CRUISE,
+  type FixedWingProfile,
+} from '@/config/flight-profiles';
 import { KT_TO_MPS, HARD_TERRAIN_FLOOR_M, MANUAL_CEILING_M } from '@/simulation/flight-atmosphere';
+import { LaunchCycle, HANDOFF, RELEASE } from '@/gameplay/launch';
 import { createFlightModel, type FlightModel, type MotionStep } from '@/simulation/flight-model';
 
 const environment = { sampleElevation: () => 0 };
@@ -49,6 +55,37 @@ const testProfile: FixedWingProfile = {
 };
 
 describe('numerical flight model', () => {
+  it('eases out of the launch climb without retargeting the autopilot or overriding manual flight', () => {
+    const cycle = new LaunchCycle();
+    const aircraft = createFlightModel(SUPER_HEAVY_CRUISE, environment);
+    const manual = createFlightModel(SUPER_HEAVY_CRUISE, environment);
+    const reference = createFlightModel(SUPER_HEAVY_CRUISE, environment);
+    for (const model of [aircraft, manual, reference]) model.spawn({ ...spawn, altM: 5000 });
+    manual.setAutopilot(false);
+    reference.setAutopilot(false);
+    cycle.trigger();
+    let frame = 0;
+    function flyUntil(seconds: number) {
+      for (; frame < Math.ceil(seconds / neutral.dt); frame++) {
+        const step = { ...neutral, elapsed: frame * neutral.dt };
+        const input = { ...step, actionClimbM: cycle.climbM };
+        aircraft.step(input);
+        manual.step(input);
+        reference.step(step);
+        cycle.advance(step.dt);
+      }
+    }
+    flyUntil(RELEASE);
+    expect(aircraft.pose.vy).toBeGreaterThan(4);
+    expect(aircraft.pose.pitchRad).toBeGreaterThan(0.04);
+    flyUntil(RELEASE + 1.62);
+    expect(aircraft.pose.vy).toBeLessThan(0);
+    flyUntil(HANDOFF);
+    expect(manual.pose).toEqual(reference.pose);
+    expect(aircraft.getAltitudeState().selectedAltM).toBe(5000);
+    expect(Math.abs(aircraft.pose.y - 5000)).toBeLessThan(1);
+  });
+
   it('supports an independent speed envelope, engine, pitch, bank and gust response', () => {
     const aircraft = createFlightModel(testProfile, environment);
     const calm = createFlightModel(testProfile, environment);

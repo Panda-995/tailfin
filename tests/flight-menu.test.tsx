@@ -134,11 +134,15 @@ describe('Flight menu controls', () => {
     expect(panel().getByRole('status').textContent).toBe('Not connected');
   });
 
-  it('lists the active airframe action with the right input on each tab', async () => {
+  it.each([
+    ['airdrop', 'Airdrop supplies'],
+    ['launch', 'Launch Buran'],
+    ['restore', 'Restore Buran'],
+  ] as const)('lists the %s command with the right input on each tab', async (command, label) => {
     const user = userEvent.setup();
     await show(
       <FlightShortcuts
-        action="airdrop"
+        action={command}
         retractable
         shots={[{ id: 1 }]}
         getGamepadConnected={() => true}
@@ -146,8 +150,7 @@ describe('Flight menu controls', () => {
       />,
     );
     const binding = () =>
-      within(screen.getByRole('tabpanel')).getByText('Airdrop supplies').nextElementSibling
-        ?.textContent;
+      within(screen.getByRole('tabpanel')).getByText(label).nextElementSibling?.textContent;
     expect(binding()).toBe(STANDARD_PAD.aircraftAction.name);
     await user.click(screen.getByRole('tab', { name: 'Keyboard & mouse' }));
     expect(binding()).toBe(keycap(FLIGHT_KEYS.aircraftAction));

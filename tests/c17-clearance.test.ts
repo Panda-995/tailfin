@@ -1,17 +1,16 @@
 import * as THREE from 'three/webgpu';
 import { beforeAll, expect, it } from 'vitest';
-import { bindTransportControls } from '@/aircraft/models/c17/animation';
+import { bindTransportControls } from '@/aircraft/transport-controls';
 import { distanceToLip, RAMP_OPEN } from '@/gameplay/airdrop';
 import { FLEET } from '@/config/fleet.catalog';
 import { loadTestModel } from './glb';
-import { intersects, meshes } from './mesh-clearance';
+import { gearIntersections, materialName, meshes } from './mesh-clearance';
 
 let scene: THREE.Object3D;
 const node = (name: string) => scene.getObjectByName(name)!;
-const material = (mesh: THREE.Mesh) => (Array.isArray(mesh.material) ? '' : mesh.material.name);
 const wheels = () =>
   meshes(node('Airframe')).filter(
-    (mesh) => mesh.parent?.name.startsWith('Gear_') && material(mesh) === 'Rubber',
+    (mesh) => mesh.parent?.name.startsWith('Gear_') && materialName(mesh) === 'Rubber',
   );
 const box = (mesh: THREE.Object3D) => new THREE.Box3().setFromObject(mesh, true);
 beforeAll(async () => {
@@ -36,8 +35,8 @@ it('puts both cargo tracks on a common plane with overhead and side clearance fo
   ramp.rotation.x = Number(ramp.userData['travel']);
   upper.rotation.x = Number(upper.userData['travel']);
   scene.updateMatrixWorld(true);
-  const rr = meshes(ramp).find((x) => material(x) === 'Nickel')!;
-  const hr = meshes(node('CargoHold')).find((x) => material(x) === 'Nickel')!;
+  const rr = meshes(ramp).find((x) => materialName(x) === 'Nickel')!;
+  const hr = meshes(node('CargoHold')).find((x) => materialName(x) === 'Nickel')!;
   for (const tracks of [rr, hr]) {
     let top = -Infinity;
     const position = tracks.geometry.getAttribute('position');
@@ -64,30 +63,6 @@ it(
     const body = node('Airframe');
     const hull = body.children.filter((x) => !x.name.startsWith('Gear_')).flatMap(meshes);
     const tires = wheels();
-    const hits = new Set<string>();
-    for (let i = 0; i <= 16; i++) {
-      const gear = i / 16;
-      drive({
-        gearActual: gear,
-        dt: 0,
-        elapsed: 0,
-        rpm: 0,
-        throttle: 0,
-        flapsActual: 0,
-        aileronDeflection: 0,
-        elevatorDeflection: 0,
-        rudderDeflection: 0,
-        weather: 'sky-clear',
-        cameraMode: 'chase',
-      });
-      scene.updateMatrixWorld(true);
-      for (const tire of tires) {
-        for (const part of hull) {
-          if (intersects(tire, part))
-            hits.add(tire.parent?.name + ' / ' + part.parent?.name + ' / ' + material(part));
-        }
-      }
-    }
-    expect([...hits]).toEqual([]);
+    expect(gearIntersections(scene, drive, hull, tires)).toEqual([]);
   },
 );

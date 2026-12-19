@@ -34,7 +34,8 @@ import {
 } from 'three/tsl';
 import { LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
 import { emblem } from '../../markings';
-import { ease, inflation } from '@/gameplay/airdrop';
+import { ease } from '@engine/core/math';
+import { inflation } from '@/gameplay/airdrop';
 
 const GORES = 48;
 const STEPS = 8;

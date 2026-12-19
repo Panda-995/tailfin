@@ -179,6 +179,10 @@ export const messages = {
     formation: '명소 추적',
   },
   action: {
+    launch: '부란 발사',
+    launchBusy: '부란 발사 중',
+    restore: '부란 다시 탑재',
+    restoreBusy: '부란 탑재 중',
     airdrop: '보급품 투하',
     airdropBusy: '투하 중',
     camera: '동작 추적 카메라',

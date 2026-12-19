@@ -183,6 +183,10 @@ export const messages = {
     formation: 'Overvlucht',
   },
   action: {
+    launch: 'Boeran lanceren',
+    launchBusy: 'Boeran wordt gelanceerd',
+    restore: 'Boeran terugplaatsen',
+    restoreBusy: 'Boeran wordt teruggeplaatst',
     airdrop: 'Goederen droppen',
     airdropBusy: 'Dropping bezig',
     camera: 'Acties met camera volgen',
