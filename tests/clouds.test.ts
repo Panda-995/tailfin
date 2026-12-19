@@ -1,4 +1,5 @@
 import { createCloudHistory } from '@/atmosphere/clouds/cloud-history';
+import { advectCloudSample, BILLOW_SPAN, setCloudMotion } from '@/atmosphere/clouds/cloud-motion';
 import { Matrix4, PerspectiveCamera, Vector2, Vector3 } from 'three/webgpu';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -14,7 +15,12 @@ import {
   createWeatherMapTexture,
 } from '@/atmosphere/clouds/cloud-noise';
 import { cloudResolveSize } from '@/atmosphere/clouds/cloud-raymarch-pass';
-import { createCloudSamplingTexture, setCloudSubpixel } from '@/atmosphere/clouds/cloud-sampling';
+import { createCloudWindow } from '@/atmosphere/clouds/cloud-window';
+import {
+  createCloudSamplingTexture,
+  setCloudSampling,
+  setCloudSubpixel,
+} from '@/atmosphere/clouds/cloud-sampling';
 import { createSkyPalette } from '@/atmosphere/sky-shader';
 import { WEATHER_STYLES } from '@/config/weather.presets';
 import type { WeatherPreset } from '@/contracts';
@@ -52,6 +58,50 @@ function createProbe(weather: WeatherPreset) {
 }
 
 describe('Cirrus cloud sampling', () => {
+  it('covers odd-width rows in two complementary draws at high resolution', () => {
+    const { uniforms: u } = createProbe('golden-cumulus');
+    u.uHistoryValid.value = 1;
+    const width = 1691;
+    const columns = new Uint8Array(width);
+    const jitter: Vector2[] = [];
+    for (const frame of [4094, 4095]) {
+      u.uTemporalJitter.value = frame;
+      const count = setCloudSampling(u, width, 951, false);
+      expect(count).toBe(846);
+      const { x: stride, y: phase } = u.uCloudStridePhase.value;
+      for (let i = 0; i < count; i++) {
+        const column = i * stride + phase;
+        if (column < width) columns[column] = columns[column]! + 1;
+      }
+      jitter.push(u.uCloudSubpixel.value.clone());
+    }
+    expect(jitter[0]).toEqual(jitter[1]);
+    expect(columns.every((n) => n === 1)).toBe(true);
+    u.uTemporalJitter.value = 0;
+    setCloudSampling(u, width, 951, false);
+    expect(u.uCloudStridePhase.value.toArray()).toEqual([2, 0]);
+    expect(u.uCloudSubpixel.value).not.toEqual(jitter[0]);
+  });
+
+  it('traces every column at small sizes, on cuts, in fast turns, during flashes and in fog', () => {
+    const { uniforms: u } = createProbe('golden-cumulus');
+    const full = () => {
+      expect(setCloudSampling(u, 1800, 1000, false)).toBe(1800);
+      expect(u.uCloudStridePhase.value.toArray()).toEqual([1, 0]);
+    };
+    full();
+    u.uHistoryValid.value = 1;
+    expect(setCloudSampling(u, 1280, 720, false)).toBe(1280);
+    for (const uniform of [u.uMotionFactor, u.uLightningIntensity, u.uLocalInCloud]) {
+      expect(setCloudSampling(u, 1800, 1000, false)).toBe(900);
+      uniform.value = 0.8;
+      full();
+      uniform.value = 0;
+    }
+    expect(setCloudSampling(u, 1800, 1000, true)).toBe(1800);
+    expect(u.uCloudSubpixel.value.lengthSq()).toBe(0);
+  });
+
   it('spreads each sampling phase evenly over a periodic blue-noise tile', () => {
     const ranks = createCloudSamplingTexture();
     const { data, width, height } = ranks.image;
@@ -98,6 +148,7 @@ describe('Cirrus cloud sampling', () => {
 describe('Cirrus cloud contact', () => {
   it('preserves a drifting cloud bank through a world origin shift', () => {
     const { sample, uniforms } = createProbe('golden-cumulus');
+    setCloudMotion(uniforms, WEATHER_STYLES['golden-cumulus'], 57);
     const wind = uniforms.uWindOffset.value;
     moveWeatherFrame(wind, 1730, -1205);
     const column = (dx: number, dz: number) =>
@@ -186,7 +237,133 @@ describe('Cirrus cloud contact', () => {
   });
 });
 
+describe('Rolling weather cache', () => {
+  it.each([
+    [256, 160],
+    [208, 1200],
+  ])('keeps shared voxels aligned on both grids at side %i', (side, spacing) => {
+    const grid = createCloudWindow(side, spacing);
+    const sun = new Vector3(0.7, 0.7, 0);
+    const span = spacing * side;
+    const step = 16 * spacing;
+    const address = (x: number) => {
+      const uv = (x - grid.origin.x) / span + 0.5;
+      return Math.floor((uv - Math.floor(uv)) * side);
+    };
+    expect(grid.move(-span, 0, false, false, sun, 6000)).toBe(true);
+    expect(grid.keepField.lengthSq()).toBe(0);
+    const overlap = -span + 42.5 * spacing;
+    const first = address(overlap);
+    expect(grid.move(-span + 1, 0, false, false, sun, 6000)).toBe(false);
+    expect(grid.move(-span + step, -step, false, false, sun, 6000)).toBe(true);
+    expect(address(overlap)).toBe(first);
+    expect((grid.wrap.x * side) / 4).toBeCloseTo(Math.round((grid.wrap.x * side) / 4));
+    expect(grid.keepField.z).toBeCloseTo(1 - step / span);
+    expect(grid.keepField.y).toBeCloseTo(step / span);
+    expect(grid.keepLight.z).toBeLessThan(grid.keepField.z - 6000 / span);
+    expect(grid.move(-span + step, -step, false, true, sun, 6000)).toBe(false);
+    expect(grid.keepLight.lengthSq()).toBe(0);
+    expect(grid.move(span, 0, false, false, sun, 6000)).toBe(true);
+    expect(grid.keepField.lengthSq()).toBe(0);
+    expect(grid.move(span, 0, true, false, sun, 6000)).toBe(true);
+    expect(grid.keepField.lengthSq() + grid.keepLight.lengthSq()).toBe(0);
+  });
+});
+
+describe('Cloud evolution', () => {
+  it('keeps cloud contact stable over a flyby but evolves over longer intervals without wind', () => {
+    const style = WEATHER_STYLES['golden-cumulus'];
+    const { sample, uniforms } = createProbe('golden-cumulus');
+    const column = (t: number) => {
+      setCloudMotion(uniforms, style, t);
+      return Array.from({ length: 256 }, (_, i) =>
+        sample(i * 412, 4200 + (i % 5) * 250, 2740 - i * 140),
+      );
+    };
+    const initial = column(0);
+    const change = (v: number, i: number) => Math.abs(v - initial[i]!);
+    expect(Math.max(...column(10).map(change))).toBeLessThan(0.1);
+    const rising = column(90);
+    expect(Math.max(...rising.map(change))).toBeGreaterThan(0.1);
+    expect(column(90)).toEqual(rising);
+    expect(column(0)).toEqual(initial);
+    expect(uniforms.uWindOffset.value.lengthSq()).toBe(0);
+  });
+
+  it('preserves small cumulus features over a ten-second flyby', () => {
+    const { uniforms } = createProbe('golden-cumulus');
+    const style = WEATHER_STYLES['golden-cumulus'];
+    setCloudMotion(uniforms, style, 10);
+    const flow = uniforms.uCloudFlow.value;
+    const eddy = uniforms.uCloudEddy.value;
+    const drift = Math.hypot(eddy.x, eddy.y, eddy.z) * BILLOW_SPAN;
+    expect(drift).toBeGreaterThan(0);
+    expect(drift).toBeLessThan(10);
+    expect(Math.hypot(flow.x, flow.z)).toBeLessThan(15);
+    expect(Math.abs(flow.y) + Math.abs(flow.w)).toBeLessThan(25);
+  });
+
+  it('anchors the base and shears the top while allowing stronger updrafts in towers than rain sheets', () => {
+    const { uniforms } = createProbe('thunderstorm');
+    const lift = (weather: WeatherPreset) => {
+      const style = WEATHER_STYLES[weather];
+      setCloudMotion(uniforms, style, 18);
+      const flow = uniforms.uCloudFlow.value;
+      const { cloudBase: base, cloudTop: top } = style;
+      expect(advectCloudSample(42, base, 3, 0, flow)).toEqual([42, base, 3]);
+      const cap = advectCloudSample(42, top, 3, 1, flow);
+      expect(cap[1]).toBe(top);
+      expect(Math.abs(cap[0] - 42)).toBeGreaterThan(10);
+      const mid = (top + base) / 2;
+      return Math.max(
+        ...Array.from(
+          { length: 20 },
+          (_, i) => mid - advectCloudSample(943 * i, mid, 751 * i, 0.5, flow)[1],
+        ),
+      );
+    };
+    const cumulus = lift('golden-cumulus');
+    expect(cumulus).toBeGreaterThan(lift('overcast-rain'));
+    expect(lift('thunderstorm')).toBeGreaterThan(cumulus);
+  });
+
+  it('keeps the contact sensor continuous across a texture repeat', () => {
+    const style = WEATHER_STYLES['golden-cumulus'];
+    const { sample, uniforms } = createProbe('golden-cumulus');
+    setCloudMotion(uniforms, style, 1);
+    const wrap = 1 / uniforms.uCloudEddy.value.x;
+    expect(wrap).toBeGreaterThan(0);
+    const sampleAt = (time: number) => {
+      setCloudMotion(uniforms, style, time);
+      return Array.from({ length: 256 }, (_, i) => sample(287 * i, 3910, -773 * i));
+    };
+    const a = sampleAt(wrap - 0.0001);
+    expect(uniforms.uCloudEddy.value.x).toBeGreaterThan(0.99);
+    const b = sampleAt(wrap + 0.0001);
+    expect(uniforms.uCloudEddy.value.x).toBeLessThan(0.01);
+    expect(a.some((v) => v > 0 && v < 1)).toBe(true);
+    expect(Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))).toBeLessThan(0.001);
+  });
+});
+
 describe('Cloud reprojection', () => {
+  it('compensates accumulated deformation once per draw and discards it on a camera cut', () => {
+    const history = createCloudHistory();
+    const camera = new PerspectiveCamera();
+    const { uniforms } = createProbe('golden-cumulus');
+    const flow = uniforms.uCloudFlow.value;
+    const advance = (t: number) => setCloudMotion(uniforms, WEATHER_STYLES['golden-cumulus'], t);
+    advance(7);
+    const previous = flow.clone();
+    expect(history.begin(camera, flow).flow.lengthSq()).toBe(0);
+    advance(7.01);
+    advance(7.02);
+    expect(history.begin(camera, flow).flow.equals(flow.clone().sub(previous))).toBe(true);
+    expect(history.begin(camera, flow).flow.lengthSq()).toBe(0);
+    history.reset();
+    advance(43);
+    expect(history.begin(camera, flow).flow.lengthSq()).toBe(0);
+  });
   it('consumes wind and camera motion exactly once, including a second draw at the same instant', () => {
     const history = createCloudHistory();
     const camera = new PerspectiveCamera(48, 16 / 9, 0.15, 360000);
@@ -235,5 +412,6 @@ describe('Cloud reprojection', () => {
     expect(history.begin(camera).valid).toBe(true);
     history.reset();
     expect(history.begin(camera).valid).toBe(false);
+    expect(history.begin(camera).sample).toBe(2);
   });
 });

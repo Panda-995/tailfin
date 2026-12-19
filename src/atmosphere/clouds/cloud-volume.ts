@@ -1,9 +1,11 @@
 import {
   abs,
+  Break,
   clamp,
   dot,
   exp,
   float,
+  fract,
   Fn,
   If,
   instanceIndex,
@@ -18,46 +20,68 @@ import {
   uint,
   uniform,
   uvec3,
-  vec2,
   vec3,
   vec4,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import {
   EARTH_CURVATURE_FACTOR,
+  LOCAL_SUN_OFFSET_M,
   WEATHER_WORLD_SPAN,
   type AtmosphereUniforms,
 } from '../atmosphere-uniforms';
+import { cloudDisplacement } from './cloud-motion';
 import { createCloudField } from './cloud-density-shader';
+import { createCloudWindow } from './cloud-window';
 
 type Position = THREE.Node<'vec3'>;
 
 function createCascade(u: AtmosphereUniforms, side: number, layers: number, spacing: number) {
   const span = side * spacing;
-  const center = uniform(new THREE.Vector2());
+  const window = createCloudWindow(side, spacing);
+  const center = uniform(window.center);
+  const origin = uniform(window.origin);
+  const wrap = uniform(window.wrap);
+  const keepField = uniform(window.keepField);
+  const keepLight = uniform(window.keepLight);
+  const outside = (uv: Position, box: THREE.Node<'vec4'>) =>
+    uv.x
+      .lessThan(box.x)
+      .or(uv.y.lessThan(box.y))
+      .or(uv.x.greaterThan(box.z))
+      .or(uv.y.greaterThan(box.w));
+  const address = (uv: Position, stride = 1) =>
+    uvec3(vec3(fract(uv.xy.add(wrap)).mul(side / stride), uv.z.mul(layers / stride)));
+  const wrapped = (uv: Position) => vec3(uv.xy.add(wrap), uv.z);
   const field = new THREE.Storage3DTexture(side, side, layers);
   const light = new THREE.Storage3DTexture(side, side, layers);
+  const diffuse = new THREE.Storage3DTexture(side / 4, side / 4, layers / 4);
+  for (const grid of [field, light, diffuse]) grid.wrapS = grid.wrapT = THREE.RepeatWrapping;
+  diffuse.name = 'Clouds.diffuse.' + spacing;
   field.name = 'Clouds.field.' + spacing;
   light.name = 'Clouds.light.' + spacing;
   const base = u.uCloudBase.sub(400);
   const height = u.uCloudTop.sub(base).add(280);
-  const texel = Fn(() => {
-    const row = instanceIndex.div(uint(side));
-    return uvec3(instanceIndex.mod(uint(side)), row.mod(uint(side)), row.div(uint(side)));
-  });
-  const uvw = (p: Position) => vec3(p.xz.sub(center).div(span).add(0.5), p.y.sub(base).div(height));
+  const texel = (width = side) => {
+    const row = instanceIndex.div(uint(width));
+    return uvec3(instanceIndex.mod(uint(width)), row.mod(uint(width)), row.div(uint(width)));
+  };
+  const uvw = (p: Position) => vec3(p.xz.sub(origin).div(span).add(0.5), p.y.sub(base).div(height));
+  const distanceFromCenter = (p: Position) => abs(p.xz.sub(center).div(span));
   const count = side * side * layers;
   const column = createCloudField(u);
-  const voxelUV = (index: THREE.Node<'uvec3'>) =>
+  const voxelUV = (index: THREE.Node<'uvec3'>, stride = 1) =>
     vec3(index)
       .add(0.5)
-      .div(vec3(side, side, layers));
+      .div(vec3(side / stride, side / stride, layers / stride));
   const bakeField = Fn(() => {
     const index = texel().toConst();
-    const uv = voxelUV(index);
-    const xz = uv.xy.sub(0.5).mul(span).add(center).toConst();
-    const pos = vec3(xz.x, uv.z.mul(height).add(base), xz.y);
-    textureStore(field, index, column(pos)).toWriteOnly();
+    const uv = voxelUV(index).toConst();
+    If(outside(uv, keepField), () => {
+      const xz = uv.xy.sub(0.5).mul(span).add(center).toConst();
+      const pos = vec3(xz.x, uv.z.mul(height).add(base), xz.y);
+      textureStore(field, address(uv), column(pos)).toWriteOnly();
+    });
   })()
     .compute(count)
     .setName(field.name);
@@ -67,38 +91,100 @@ function createCascade(u: AtmosphereUniforms, side: number, layers: number, spac
   const bakeLight = Fn(() => {
     const index = texel().toConst();
     const start = voxelUV(index).toConst();
-    const dir = vec3(u.uLightDir.xz.div(span), u.uLightDir.y.div(height)).toConst();
-    const sigma = u.uCloudSigma.mul(u.uCloudDensityMult).toConst();
-    const sunPath = float(0).toVar();
-    const skyPath = float(0).toVar();
-    const distance = float(180).toVar();
-    const step = float(84).toVar();
-    Loop(18, ({ i }) => {
-      const t = distance.add(step.mul(0.5)).toConst();
-      const uv = start.add(dir.mul(t)).toConst();
-      const edge = max(abs(uv.x.sub(0.5)), abs(uv.y.sub(0.5)));
-      const inside = smoothstep(float(0.47), float(0.5), edge).oneMinus();
-      const up = t.mul(t).mul(EARTH_CURVATURE_FACTOR).div(height);
-      const hit = texture3DLevel(field, uv.add(vec3(0, 0, up)), float(0));
-      sunPath.addAssign(hit.a.mul(step).mul(inside));
-      If(i.lessThan(11), () => {
-        const sky = texture3DLevel(field, start.add(vec3(0, 0, t.div(height))), float(0));
-        skyPath.addAssign(sky.a.mul(step));
+    If(outside(start, keepLight), () => {
+      const dir = vec3(u.uLightDir.xz.div(span), u.uLightDir.y.div(height)).toConst();
+      const sigma = u.uCloudSigma.mul(u.uCloudDensityMult).toConst();
+      const sunPath = float(0).toVar();
+      const distance = float(96).toVar();
+      const step = float(84).toVar();
+      Loop(18, () => {
+        const t = distance.add(step.mul(0.5)).toConst();
+        const uv = start.add(dir.mul(t)).toConst();
+        const edge = max(abs(uv.x.sub(0.5)), abs(uv.y.sub(0.5)));
+        const inside = smoothstep(float(0.47), float(0.5), edge).oneMinus();
+        const up = t.mul(t).mul(EARTH_CURVATURE_FACTOR).div(height);
+        const position = uv.add(vec3(0, 0, up)).toConst();
+        If(
+          position.z
+            .greaterThanEqual(1)
+            .or(edge.greaterThanEqual(0.5))
+            .or(sunPath.mul(sigma).greaterThan(106)),
+          () => {
+            Break();
+          },
+        );
+        const hit = texture3DLevel(field, wrapped(position), float(0));
+        sunPath.addAssign(hit.a.mul(step).mul(inside));
+        distance.addAssign(step);
+        step.mulAssign(1.262);
       });
-      distance.addAssign(step);
-      step.mulAssign(1.262);
+      const tau = sunPath.mul(sigma).toConst();
+      const cover = (dx: number, dz: number, dy: number) =>
+        texture3DLevel(
+          field,
+          wrapped(start.add(vec3(dx / span, dz / span, float(dy).div(height)))),
+          float(0),
+        ).a;
+      const sky = cover(0, 0, 106)
+        .mul(0.32)
+        .add(cover(120, -68, 318).mul(0.3))
+        .add(cover(-312, 261, 784).mul(0.23))
+        .add(cover(71, -566, 1490).mul(0.15));
+      const lower = cover(0, 0, -123)
+        .mul(0.29)
+        .add(cover(-101, 144, -294).mul(0.27))
+        .add(cover(379, 217, -172).mul(0.24))
+        .add(cover(-657, -523, -363).mul(0.2));
+
+      // Cache the field halfway along the short solar segment in the last
+      // channel. A view sample then needs only the unresolved turbulent detail.
+      const visibility = exp(vec3(tau.mul(-0.104), sky.mul(-4.12), lower.mul(-3.72)));
+      const margin = texture3DLevel(
+        field,
+        wrapped(start.add(dir.mul(LOCAL_SUN_OFFSET_M))),
+        float(0),
+      ).r;
+      textureStore(light, address(start), vec4(visibility, margin)).toWriteOnly();
     });
-    const tau = sunPath.mul(sigma).toConst();
-    const upTau = skyPath.mul(sigma).toConst();
-    const transmittance = exp(
-      vec4(tau.mul(-0.66), tau.mul(-0.103), upTau.mul(-0.076), tau.mul(-0.022)),
-    );
-    textureStore(light, index, transmittance).toWriteOnly();
   })()
     .compute(count)
     .setName(light.name);
 
-  let initialized = false;
+  // Two radii of scattered irradiance share a 1/64-size grid. Integrate
+  // neighbouring light once on a cache update instead of at each view step.
+  const bakeDiffuse = Fn(() => {
+    const index = texel(side / 4).toConst();
+    const centerUV = voxelUV(index, 4).toConst();
+    const gather = (radius: number) => {
+      const result = vec3(0).toVar();
+      for (const [x, y, z] of [
+        [1, 0, 0],
+        [-1, 0, 0],
+        [0, 1, 0],
+        [0, -1, 0],
+        [0, 0, 1],
+        [0, 0, -1],
+      ] as const) {
+        const sampleUV = centerUV.add(
+          vec3((x * radius) / side, (y * radius) / side, (z * radius) / layers),
+        );
+        const sector = texture3DLevel(light, wrapped(sampleUV), float(0)).toConst();
+        const mass = smoothstep(float(0.411), float(0.765), sector.a);
+        result.addAssign(vec3(sector.gb, mass.mul(sqrt(sector.r))));
+      }
+      return result.mul(1 / 6).toConst();
+    };
+    const adjacent = gather(1.55);
+    const broad = gather(4.6);
+    textureStore(
+      diffuse,
+      address(centerUV, 4),
+      vec4(adjacent.z, broad.z, mix(adjacent.xy, broad.xy, float(0.38))),
+    ).toWriteOnly();
+  })()
+    .compute(count / 64)
+    .setName(diffuse.name);
+
   function update(
     renderer: THREE.WebGPURenderer,
     x: number,
@@ -106,28 +192,29 @@ function createCascade(u: AtmosphereUniforms, side: number, layers: number, spac
     fieldChanged: boolean,
     lightChanged: boolean,
   ) {
-    // Keep voxel centres identical in overlapping regions. Changes of origin
-    // must not swim through the shape or cause a new random sample lattice.
-    const snap = spacing * 16;
-    const cx = Math.round(x / snap) * snap;
-    const cz = Math.round(z / snap) * snap;
-    const rebuild = fieldChanged || !initialized || cx !== center.value.x || cz !== center.value.y;
-    if (rebuild) {
-      center.value.set(cx, cz);
-      // The viewport awaits renderer.init() before the first frame. Both
-      // dispatches go on the same GPU queue without yielding between them.
-      void renderer.compute(bakeField);
+    const rebuild = window.move(
+      x,
+      z,
+      fieldChanged,
+      lightChanged,
+      u.uLightDir.value,
+      u.uCloudTop.value - u.uCloudBase.value + 680,
+    );
+    if (rebuild) void renderer.compute(bakeField);
+    if (rebuild || lightChanged) {
+      void renderer.compute(bakeLight);
+      void renderer.compute(bakeDiffuse);
     }
-    if (rebuild || lightChanged) void renderer.compute(bakeLight);
-    initialized = true;
   }
   function dispose() {
     bakeField.dispose();
     bakeLight.dispose();
+    bakeDiffuse.dispose();
+    diffuse.dispose();
     field.dispose();
     light.dispose();
   }
-  return { field, light, uvw, update, dispose };
+  return { field, light, diffuse, uvw, distanceFromCenter, update, dispose };
 }
 
 export function createCloudVolume(u: AtmosphereUniforms) {
@@ -181,7 +268,9 @@ export function createCloudVolume(u: AtmosphereUniforms) {
     return p.add(vec3(offset.x, curved, offset.y));
   };
 
-  const layerSample = (channel: 'field' | 'light') =>
+  const advect = (p: Position) => p.add(cloudDisplacement(u, p, u.uCloudFlow));
+
+  const layerSample = (channel: 'field' | 'light' | 'diffuse') =>
     Fn(([p, blend]: [Position, THREE.Node<'float'>]) => {
       const result = vec4(0).toVar();
       If(blend.lessThan(1), () => {
@@ -195,6 +284,11 @@ export function createCloudVolume(u: AtmosphereUniforms) {
     });
   const sampleField = layerSample('field');
   const sampleLight = layerSample('light');
+  const sampleDiffuse = layerSample('diffuse');
+  const transmission = (solar: THREE.Node<'float'>) => {
+    const square = solar.mul(solar);
+    return square.mul(square).mul(square).mul(0.55).add(solar.mul(0.34)).add(sqrt(solar).mul(0.11));
+  };
   const cascadeWeight = (p: Position) => {
     const d = p.xz.sub(u.uCameraPos.xz).sub(offset);
     return smoothstep(float(11500 ** 2), float(18600 ** 2), dot(d, d));
@@ -205,10 +299,19 @@ export function createCloudVolume(u: AtmosphereUniforms) {
     const lift = max(float(0), u.uCloudBase.sub(375).sub(p.y));
     const t = lift.div(max(u.uLightDir.y, float(0.038)));
     const entry = p.add(vec3(u.uLightDir.x.mul(t), lift, u.uLightDir.z.mul(t))).toConst();
-    const visibility = sampleLight(entry, cascadeWeight(entry)).toConst();
-    const edge = abs(far.uvw(entry).xy.sub(vec2(0.5)));
+    // Below the bank project the displacement of the lower cloud mass
+    // down the light ray. Shear is zero at the cache floor itself.
+    const low = mix(u.uCloudBase, u.uCloudTop, float(0.27));
+    const run = max(float(0), low.sub(entry.y)).div(max(u.uLightDir.y, float(0.1)));
+    const anchor = entry.add(u.uLightDir.mul(run)).toConst();
+    const shift = cloudDisplacement(u, anchor, u.uCloudFlow).toConst();
+    const below = smoothstep(u.uCloudBase, low, entry.y).oneMinus();
+    const along = shift.y.mul(below).div(max(u.uLightDir.y, float(0.1)));
+    const shadow = entry.add(shift).sub(u.uLightDir.mul(along)).toConst();
+    const visibility = sampleLight(shadow, cascadeWeight(shadow)).toConst();
+    const edge = far.distanceFromCenter(entry);
     const fade = smoothstep(float(0.39), float(0.49), max(edge.x, edge.y));
-    const through = dot(visibility.rga, vec3(0.55, 0.34, 0.11));
+    const through = transmission(visibility.r);
     return mix(through, float(1), fade);
   });
   const surfaceLight = Fn(([xz, height]: [THREE.Node<'vec2'>, THREE.Node<'float'>]) => {
@@ -249,10 +352,15 @@ export function createCloudVolume(u: AtmosphereUniforms) {
           .mul(2)
           .div(max(float(0.02), b.add(sqrt(b.mul(b).add(a4.mul(dh))))))
           .toConst();
-        const p = vec3(start.x.add(rd.x.mul(dist)), target, start.z.add(rd.z.mul(dist))).toConst();
+        const parcel = vec3(
+          start.x.add(rd.x.mul(dist)),
+          target,
+          start.z.add(rd.z.mul(dist)),
+        ).toConst();
+        const p = advect(parcel).toConst();
         const blend = cascadeWeight(p).toConst();
         const field = sampleField(p, blend).toConst();
-        const edge = abs(far.uvw(p).xy.sub(0.5));
+        const edge = far.distanceFromCenter(p);
         const distanceFade = smoothstep(float(0.33), float(0.49), max(edge.x, edge.y))
           .oneMinus()
           .mul(smoothstep(float(9000), float(88000), dist).oneMinus());
@@ -263,9 +371,7 @@ export function createCloudVolume(u: AtmosphereUniforms) {
           .mul(smoothstep(float(0), float(80), dh));
         const alpha = exp(extinction.mul(-97)).oneMinus().toConst();
         const light = sampleLight(p, blend).toConst();
-        const scatter = tint
-          .mul(light.b.mul(0.64).add(0.36))
-          .add(sun.mul(dot(light.rga, vec3(0.5, 0.34, 0.16))));
+        const scatter = tint.mul(light.g.mul(0.64).add(0.36)).add(sun.mul(transmission(light.r)));
         cloud.addAssign(scatter.mul(trans).mul(alpha));
         trans.mulAssign(alpha.oneMinus());
       });
@@ -282,8 +388,10 @@ export function createCloudVolume(u: AtmosphereUniforms) {
     },
     reflection,
     toWeather,
+    advect,
     sampleField,
     sampleLight,
+    sampleDiffuse,
     cascadeWeight,
     sunlight,
     surfaceLight,

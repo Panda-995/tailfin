@@ -8,6 +8,7 @@ import type {
   WeatherStyle,
 } from '@/contracts';
 import type { WeatherMapData } from './clouds/cloud-noise';
+import { advectCloudSample, BILLOW_SPAN, PLUME_SPAN } from './clouds/cloud-motion';
 import type { SkyPalette } from './sky-shader';
 
 export const DEFAULT_CRUISE_ALT_M = 12_000;
@@ -22,6 +23,12 @@ export const EARTH_RADIUS_M = 6_371_000;
 export const EARTH_CURVATURE_FACTOR = 0.5 / EARTH_RADIUS_M;
 export const MAX_CLOUD_DIST = 115_000;
 export const MARCH_ITERS = 132;
+export const IMC_NEAR_ONLY = 0.85;
+// The volume stores the signed humidity margin biased by 0.5.
+export const CLOUD_DETAIL_CUTOFF = 0.329;
+export const BILLOW_WEIGHT = 0.455;
+export const PLUME_WEIGHT = 0.231;
+export const LOCAL_SUN_OFFSET_M = 52;
 
 export const CLOUD_ROT37_COS = 0.7986355;
 export const CLOUD_ROT37_SIN = 0.601815;
@@ -51,6 +58,7 @@ export interface AtmosphereUniforms {
   readonly uGroundBounceColor: THREE.UniformNode<'color'>;
   readonly uEarthHorizonDip: THREE.UniformNode<'float'>;
   readonly uCameraPos: THREE.UniformNode<'vec3'>;
+  readonly uAirframe: THREE.UniformNode<'vec4'>;
   readonly uCamProjInv: THREE.UniformNode<'mat4'>;
   readonly uCamWorld: THREE.UniformNode<'mat4'>;
   readonly uPrevViewProj: THREE.UniformNode<'mat4'>;
@@ -61,6 +69,9 @@ export interface AtmosphereUniforms {
   readonly uCloudSigma: THREE.UniformNode<'float'>;
   readonly uWindOffset: THREE.UniformNode<'vec2'>;
   readonly uWindAdvectStep: THREE.UniformNode<'vec2'>;
+  readonly uCloudFlow: THREE.UniformNode<'vec4'>;
+  readonly uCloudFlowStep: THREE.UniformNode<'vec4'>;
+  readonly uCloudEddy: THREE.UniformNode<'vec4'>;
   readonly uHeroClearPos: THREE.UniformNode<'vec2'>;
   readonly uImcCoreStrength: THREE.UniformNode<'float'>;
   readonly uImcNearStart: THREE.UniformNode<'float'>;
@@ -89,6 +100,7 @@ export interface AtmosphereUniforms {
   readonly uTemporalJitter: THREE.UniformNode<'float'>;
   readonly uHistoryValid: THREE.UniformNode<'float'>;
   readonly uMotionFactor: THREE.UniformNode<'float'>;
+  readonly uCloudStridePhase: THREE.UniformNode<'vec2'>;
   readonly uCloudSubpixel: THREE.UniformNode<'vec2'>;
   readonly uResolveResolution: THREE.UniformNode<'vec2'>;
   readonly uCloudResolution: THREE.UniformNode<'vec2'>;
@@ -148,6 +160,7 @@ export function createAtmosphereUniforms(params: {
     uGroundBounceColor: uniform(palette.groundBounceColor.clone()),
     uEarthHorizonDip: uniform(Math.sqrt((2 * Math.max(0, initAltMeters)) / EARTH_RADIUS_M)),
     uCameraPos: uniform(new THREE.Vector3(initSpawnX, initAltMeters, initSpawnZ)),
+    uAirframe: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uCamProjInv: uniform(new THREE.Matrix4()),
     uCamWorld: uniform(new THREE.Matrix4()),
     uPrevViewProj: uniform(new THREE.Matrix4()),
@@ -166,6 +179,9 @@ export function createAtmosphereUniforms(params: {
     uCloudSigma: uniform(initStyle.extinctionSigma),
     uWindOffset: uniform(new THREE.Vector2(0, 0)),
     uWindAdvectStep: uniform(new THREE.Vector2(0, 0)),
+    uCloudFlow: uniform(new THREE.Vector4(0, 0, 0, 0)),
+    uCloudFlowStep: uniform(new THREE.Vector4(0, 0, 0, 0)),
+    uCloudEddy: uniform(new THREE.Vector4(0, 0, 0, 0.13)),
     uHeroClearPos: uniform(new THREE.Vector2(initSpawnX, initSpawnZ)),
     uImcCoreStrength: uniform(initStyle.imcCoreStrength),
     uImcNearStart: uniform(initCamMode === 'cockpit' ? 3.4 : 14.8),
@@ -194,6 +210,7 @@ export function createAtmosphereUniforms(params: {
     uTemporalJitter: uniform(0.0),
     uHistoryValid: uniform(0.0),
     uMotionFactor: uniform(0.0),
+    uCloudStridePhase: uniform(new THREE.Vector2(1, 0)),
     uCloudSubpixel: uniform(new THREE.Vector2()),
     uResolveResolution: uniform(new THREE.Vector2(1920, 1080)),
     uCloudResolution: uniform(new THREE.Vector2(1280, 720)),
@@ -252,18 +269,23 @@ export function sampleCloudDensityOnCpu(
   u: AtmosphereUniforms,
   weatherMap: WeatherMapData,
   worldX: number,
-  y: number,
+  worldY: number,
   worldZ: number,
 ): number {
-  const x = worldX + u.uWindOffset.value.x * WEATHER_WORLD_SPAN;
-  const z = worldZ + u.uWindOffset.value.y * WEATHER_WORLD_SPAN;
   const imcCore = u.uImcCoreStrength.value;
   if (u.uCloudsEnabled.value < 0.5) return 0;
-  if (imcCore > 0.85) return 0.96;
+  if (imcCore > IMC_NEAR_ONLY) return 0.96;
 
   const base = u.uCloudBase.value;
   const top = u.uCloudTop.value;
-  if (y < base - 360 || y > top + 160) return 0;
+  if (worldY < base - 360 || worldY > top + 160) return 0;
+  const [x, y, z] = advectCloudSample(
+    worldX + u.uWindOffset.value.x * WEATHER_WORLD_SPAN,
+    worldY,
+    worldZ + u.uWindOffset.value.y * WEATHER_WORLD_SPAN,
+    THREE.MathUtils.clamp((worldY - base) / (top - base), 0, 1),
+    u.uCloudFlow.value,
+  );
 
   const storm = u.uStormDarkening.value;
   const cb = THREE.MathUtils.smoothstep(storm, 0.24, 0.56);
@@ -440,27 +462,28 @@ export function sampleCloudDensityOnCpu(
   );
   const upper = (1 - hRaw) * 3.5 - 0.16;
   const field = Math.min(lower, upper, lerp(banks, stratus, sheet));
-  if (field < -0.264 || normalized <= 0 || normalized >= 1) return 0;
+  if (field + 0.5 < CLOUD_DETAIL_CUTOFF || normalized <= 0 || normalized >= 1) return 0;
 
   const detail = u.detail3DTexture.image;
   if (!detail.data) return 0;
   const dx = x * (1 - sheet * 0.12);
   const dy = y * (1 + sheet * 0.52 + storm * 0.12 * smoothstep(normalized, 0.73, 0.94));
+  const drift = u.uCloudEddy.value;
   const [large, vx, vy, vz] = samplePeriodicRgba(
     detail.data,
     detail.width,
-    dx / 2970,
-    dy / 2970,
-    z / 2970,
+    dx / BILLOW_SPAN + drift.x,
+    dy / BILLOW_SPAN + drift.y,
+    z / BILLOW_SPAN + drift.z,
   );
   const [medium] = samplePeriodicRgba(
     detail.data,
     detail.width,
-    (dx * 0.8 - z * 0.6) / 946 + (vx - 0.5) * 0.13,
-    (dx * 0.36 + dy * 0.8 + z * 0.48) / 946 + (vy - 0.5) * 0.13,
-    (dx * 0.48 - dy * 0.6 + z * 0.64) / 946 + (vz - 0.5) * 0.13,
+    (dx * 0.8 - z * 0.6) / PLUME_SPAN + (vx - 0.5) * drift.w + drift.x * 2,
+    (dx * 0.36 + dy * 0.8 + z * 0.48) / PLUME_SPAN + (vy - 0.5) * drift.w + drift.y * 2,
+    (dx * 0.48 - dy * 0.6 + z * 0.64) / PLUME_SPAN + (vz - 0.5) * drift.w + drift.z * 2,
   );
-  const humidity = field + (large - 0.5) * 0.455 + (medium - 0.5) * 0.237;
+  const humidity = field + (large - 0.5) * BILLOW_WEIGHT + (medium - 0.5) * PLUME_WEIGHT;
   const fade = smoothstep(normalized, 0, 0.045) * (1 - smoothstep(normalized, 0.93, 1));
   return smoothstep(humidity, -0.028, 0.214) * fade;
 }

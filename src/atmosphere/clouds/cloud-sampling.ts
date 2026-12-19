@@ -1,4 +1,6 @@
+import { floor, fract } from 'three/tsl';
 import * as THREE from 'three/webgpu';
+import type { AtmosphereUniforms } from '../atmosphere-uniforms';
 
 // Periodic void-and-cluster ranks. A threshold through the permutation stays
 // well spaced even when the view ray is almost parallel to the cloud base.
@@ -116,4 +118,32 @@ const SUBPIXEL = [
 export function setCloudSubpixel(out: THREE.Vector2, frame: number) {
   const [x, y] = SUBPIXEL[frame % SUBPIXEL.length]!;
   out.set(x / 16, y / 16);
+}
+
+// Pack alternate columns into the left half of a large target. The other
+// parity uses the same subpixel offset on the next draw. At cuts, in fog
+// and during fast turns, every ray must be available in a single frame.
+export function setCloudSampling(
+  u: AtmosphereUniforms,
+  width: number,
+  height: number,
+  nearOnly: boolean,
+) {
+  const frame = u.uTemporalJitter.value;
+  const interleaved =
+    width * height >= 1024 * 1024 &&
+    !nearOnly &&
+    u.uHistoryValid.value > 0 &&
+    u.uMotionFactor.value < 0.12 &&
+    u.uLocalInCloud.value < 0.18 &&
+    u.uLightningIntensity.value < 0.02;
+  u.uCloudStridePhase.value.set(interleaved ? 2 : 1, interleaved ? frame % 2 : 0);
+  if (nearOnly) u.uCloudSubpixel.value.set(0, 0);
+  else setCloudSubpixel(u.uCloudSubpixel.value, interleaved ? frame >> 1 : frame);
+  return interleaved ? Math.ceil(width / 2) : width;
+}
+
+export function cloudRowPhase(u: AtmosphereUniforms, row: THREE.Node<'float'>) {
+  const pattern = u.uCloudStridePhase;
+  return fract(floor(row).add(pattern.y).mul(0.5)).mul(2).mul(pattern.x.sub(1));
 }

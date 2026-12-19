@@ -8,8 +8,6 @@ import {
   Fn,
   getViewPosition,
   If,
-  isBackgroundDepth,
-  length,
   log2,
   luminance,
   max,
@@ -17,7 +15,7 @@ import {
   mix,
   normalize,
   outputStruct,
-  pow,
+  sqrt,
   property,
   screenUV,
   smoothstep,
@@ -26,7 +24,15 @@ import {
   vec4,
 } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
-import { MAX_CLOUD_DIST, type AtmosphereUniforms } from '../atmosphere-uniforms';
+import { cloudDisplacement } from './cloud-motion';
+import {
+  EARTH_CURVATURE_FACTOR,
+  MAX_CLOUD_DIST,
+  WEATHER_WORLD_SPAN,
+  type AtmosphereUniforms,
+} from '../atmosphere-uniforms';
+import { cloudDepth } from './cloud-depth';
+import { cloudRowPhase } from './cloud-sampling';
 
 const rgbToYCoCg = (c: THREE.Node<'vec3'>) =>
   vec3(
@@ -83,7 +89,7 @@ export function buildCloudResolveMaterial(
   });
 
   const logRange = Math.log2(MAX_CLOUD_DIST + 1);
-  const logDistance = property('float');
+  const logDistance = property('vec2');
   const resolveFn = Fn(() => {
     const uvCoord = screenUV.toConst();
     const invRes = u.uCloudInvResolution.toConst();
@@ -91,14 +97,15 @@ export function buildCloudResolveMaterial(
     const rawPixel = uvCoord.mul(u.uCloudResolution).sub(u.uCloudSubpixel).toConst();
     const center = floor(rawPixel).add(0.5).toConst();
     const depth = float(sceneDepthNode).toConst();
-    const sceneDist = isBackgroundDepth(depth)
-      .select(float(MAX_CLOUD_DIST), length(getViewPosition(uvCoord, depth, u.uCamProjInv)))
-      .toConst();
-    const centerLogDist = log2(sceneDist.add(1)).toConst();
-    logDistance.assign(centerLogDist.div(logRange));
-    const fgBypass = smoothstep(float(4.6), float(6.0), centerLogDist).toConst();
+    const view = getViewPosition(uvCoord, depth, u.uCamProjInv).toConst();
+    const { logDepth: centerLogDist } = cloudDepth(u, depth, view);
     const temporalReady = u.uHistoryValid.mul(float(1).sub(u.uMotionFactor.mul(0.6)));
-    const sharpness = mix(float(1.39), float(2.88), temporalReady).toConst();
+    const interlace = u.uCloudStridePhase.x.sub(1).toConst();
+    const sharpness = mix(
+      float(0.88),
+      float(2.18).sub(interlace.mul(0.22)),
+      temporalReady,
+    ).toConst();
 
     const karisScale = (rgb: THREE.Node<'vec3'>) =>
       float(1.0).div(luminance(rgb).mul(0.35).add(1.0));
@@ -128,9 +135,21 @@ export function buildCloudResolveMaterial(
       [1, 1],
     ];
 
+    // Test depth and compute distances in the original grid. Only texture
+    // reads use the packed columns, whose last valid index depends on the row.
+    const spacing = u.uCloudStridePhase.x;
+    const rows = [-1, 0, 1].map((oy) => {
+      const row = clamp(center.y.add(oy), float(0.5), u.uCloudResolution.y.sub(0.5)).toConst();
+      const phase = cloudRowPhase(u, row).toConst();
+      const cell = floor(rawPixel.x.sub(0.5).sub(phase).div(spacing).add(0.5)).toConst();
+      const last = floor(u.uCloudResolution.x.sub(1).sub(phase).div(spacing)).toConst();
+      return { row, phase, cell, last };
+    });
     for (const [ox, oy] of offsets) {
-      const tapCenter = center.add(vec2(ox, oy)).toConst();
-      const tapUV = tapCenter.mul(invRes).toConst();
+      const { row, phase, cell, last } = rows[oy + 1]!;
+      const col = clamp(cell.add(ox), float(0), last).toConst();
+      const tapCenter = vec2(col.mul(spacing).add(phase).add(0.5), row).toConst();
+      const tapUV = vec2(col.add(0.5), row).mul(invRes).toConst();
       const tap = rawCloudTexNode.sample(tapUV).level(float(0)).toConst();
       const tapMeta = rawMetaTexNode.sample(tapUV).level(float(0)).toConst();
       const tapLogD = tapMeta.y;
@@ -142,7 +161,9 @@ export function buildCloudResolveMaterial(
       const w = depthSim.mul(exp(sharpness.mul(radiusSq).negate()));
       spatialAccum.addAssign(tap.mul(w));
       spatialWeight.addAssign(w);
-      const wHit = depthSim.div(radiusSq.add(0.54));
+      // A hole between two billows has no depth of its own. Do not let
+      // the arbitrary slab fallback pull the reprojection through the bank.
+      const wHit = depthSim.mul(tap.a.oneMinus().add(0.035)).div(radiusSq.add(0.54));
       hitKmAccum.addAssign(tapMeta.x.mul(wHit));
       hitKmWeight.addAssign(wHit);
       const tapY = rgbToYCoCg(tap.rgb.mul(karisScale(tap.rgb))).toConst();
@@ -159,6 +180,8 @@ export function buildCloudResolveMaterial(
       .div(max(hitKmWeight, float(0.0001)))
       .mul(1000)
       .toConst();
+    const logHit = log2(hitDistM.add(1)).toConst();
+    logDistance.assign(vec2(centerLogDist, logHit).div(logRange));
     const count = max(validWeight, float(0.001)).toConst();
     const meanY = m1.div(count).toConst();
     const varY = max(vec3(0), m2.div(count).sub(meanY.mul(meanY))).toConst();
@@ -169,104 +192,104 @@ export function buildCloudResolveMaterial(
 
     const result = denoisedCurr.toVar();
 
-    If(
-      validWeight
-        .greaterThan(0.85)
-        .and(u.uHistoryValid.greaterThan(0.5))
-        .and(fgBypass.greaterThan(0)),
-      () => {
-        const viewPosMid = getViewPosition(uvCoord, float(0.5), u.uCamProjInv).toConst();
-        const rdView = normalize(viewPosMid).toConst();
-        const rdWorld = normalize(u.uCamWorld.mul(vec4(rdView, float(0.0))).xyz).toConst();
-        // Noise is evaluated at p + windOffset. The same parcel was upwind at
-        // p + deltaOffset in the previous frame.
-        const worldCloudPos = u.uCameraPos
-          .add(rdWorld.mul(hitDistM))
-          .add(vec3(u.uWindAdvectStep.x, float(0.0), u.uWindAdvectStep.y))
+    If(validWeight.greaterThan(0.85).and(u.uHistoryValid.greaterThan(0.5)), () => {
+      const viewPosMid = getViewPosition(uvCoord, float(0.5), u.uCamProjInv).toConst();
+      const rdView = normalize(viewPosMid).toConst();
+      const rdWorld = normalize(u.uCamWorld.mul(vec4(rdView, float(0.0))).xyz).toConst();
+      // The inverse warp is linear in its flow coefficients. Evaluate the
+      // difference only once, at the opacity-weighted position in the bank.
+      const delta = rdWorld.mul(hitDistM).toConst();
+      const world = u.uCameraPos.add(delta).toConst();
+      const wind = u.uWindOffset.mul(WEATHER_WORLD_SPAN);
+      const curved = dot(delta.xz, delta.xz).mul(EARTH_CURVATURE_FACTOR);
+      const weather = world.add(vec3(wind.x, curved, wind.y)).toConst();
+      const deformation = cloudDisplacement(u, weather, u.uCloudFlowStep);
+      const worldCloudPos = world
+        .add(deformation)
+        .add(vec3(u.uWindAdvectStep.x, 0, u.uWindAdvectStep.y))
+        .toConst();
+
+      const prevClip = u.uPrevViewProj.mul(vec4(worldCloudPos, float(1.0))).toConst();
+      const validClipW = prevClip.w.greaterThan(0.0001);
+      const ndcXY = prevClip.xy.div(max(abs(prevClip.w), float(0.0001)));
+      const prevUV = vec2(ndcXY.x.mul(0.5).add(0.5), float(0.5).sub(ndcXY.y.mul(0.5))).toConst();
+
+      const inBounds = validClipW
+        .and(prevUV.x.greaterThan(0))
+        .and(prevUV.x.lessThan(1))
+        .and(prevUV.y.greaterThan(0))
+        .and(prevUV.y.lessThan(1));
+
+      If(inBounds, () => {
+        const stdY = sqrt(varY.add(1e-7)).toConst();
+
+        const depthEdgeSpan = maxLogD.sub(minLogD).toConst();
+        // The four central history texels must agree on visibility. A
+        // filtered log depth can invent a surface between a ridge and sky.
+        const depths = prevDistanceTexNode.sample(prevUV).gather(0).mul(logRange).toConst();
+        const errors = abs(depths.sub(centerLogDist)).toConst();
+        const mismatch = max(max(errors.x, errors.y), max(errors.z, errors.w));
+        const disoccluded = smoothstep(float(0.13), float(0.49), mismatch).toConst();
+        const isFgDepthEdge = smoothstep(float(0.23), float(0.85), depthEdgeSpan).toConst();
+
+        const flashRelax = clamp(
+          max(u.uLightningIntensity, u.uStrobePulse.mul(u.uLocalInCloud)),
+          float(0.0),
+          float(1.0),
+        );
+        const gamma = mix(
+          float(1.88).add(interlace.mul(0.206)),
+          float(0.75),
+          max(isFgDepthEdge, flashRelax.mul(0.55)),
+        ).toConst();
+        const boxMinY = meanY.sub(stdY.mul(gamma)).toConst();
+        const boxMaxY = meanY.add(stdY.mul(gamma)).toConst();
+
+        const prev = history(prevUV).toConst();
+        const prevKS = karisScale(prev.rgb).toConst();
+        const prevY = rgbToYCoCg(prev.rgb.mul(prevKS)).toConst();
+        const clippedY = clipHistoryToAABB(prevY, boxMinY, boxMaxY).toConst();
+        const clippedRGB = max(vec3(0.0), invKarisRGB(ycocgToRGB(clippedY))).toConst();
+        const tSlack = float(0.015).mul(float(1.0).sub(isFgDepthEdge));
+        const clippedT = clamp(
+          prev.a,
+          max(float(0.0), minT.sub(tSlack)),
+          min(float(1.0), maxT.add(tSlack)),
+        ).toConst();
+
+        const priorHit = prevDistanceTexNode.sample(prevUV).level(float(0)).g.mul(logRange);
+        const layerChange = smoothstep(float(0.35), float(1.7), abs(priorHit.sub(logHit)));
+        const opacityChange = smoothstep(float(0.09), float(0.55), abs(prev.a.sub(denoisedCurr.a)));
+        const lightChange = smoothstep(float(0.075), float(0.37), abs(prevY.x.sub(meanY.x)));
+        const reactive = layerChange.mul(max(opacityChange, lightChange)).toConst();
+        const imcLiveMotion = u.uLocalInCloud.mul(0.18);
+        const pixelDelta = center.sub(rawPixel);
+        const confidence = smoothstep(float(0.02), float(0.42), dot(pixelDelta, pixelDelta));
+        // A centred ray outweighs interpolated neighbours on alternate frames.
+        const baseAlpha = mix(
+          mix(
+            confidence.mul(0.061).add(0.882),
+            smoothstep(float(0.5), float(1.04), spatialWeight).mul(-0.092).add(0.979),
+            interlace,
+          ),
+          float(0.79).add(interlace.mul(0.038)),
+          max(u.uMotionFactor, imcLiveMotion),
+        );
+        const edgeAlpha = baseAlpha.mul(mix(float(1.0), float(0.26), isFgDepthEdge));
+        const temporalAlpha = edgeAlpha
+          .mul(disoccluded.oneMinus())
+          .mul(reactive.mul(0.72).oneMinus())
+          .mul(flashRelax.mul(0.41).oneMinus())
           .toConst();
 
-        const prevClip = u.uPrevViewProj.mul(vec4(worldCloudPos, float(1.0))).toConst();
-        const validClipW = prevClip.w.greaterThan(0.0001);
-        const ndcXY = prevClip.xy.div(max(abs(prevClip.w), float(0.0001)));
-        const prevUV = vec2(ndcXY.x.mul(0.5).add(0.5), float(0.5).sub(ndcXY.y.mul(0.5))).toConst();
-
-        const inBounds = validClipW
-          .and(prevUV.x.greaterThan(0.002))
-          .and(prevUV.x.lessThan(0.998))
-          .and(prevUV.y.greaterThan(0.002))
-          .and(prevUV.y.lessThan(0.998));
-
-        If(inBounds, () => {
-          const stdY = pow(varY.add(1e-7), float(0.5)).toConst();
-
-          const depthEdgeSpan = maxLogD.sub(minLogD).toConst();
-          const nearEdgeMask = smoothstep(float(5.8), float(9.2), minLogD).oneMinus().toConst();
-          const isFgDepthEdge = smoothstep(float(0.32), float(1.0), depthEdgeSpan)
-            .mul(nearEdgeMask)
-            .toConst();
-
-          const flashRelax = clamp(
-            max(u.uLightningIntensity, u.uStrobePulse.mul(u.uLocalInCloud)),
-            float(0.0),
-            float(1.0),
-          );
-          const gamma = mix(
-            float(1.88),
-            float(0.75),
-            max(isFgDepthEdge, flashRelax.mul(0.55)),
-          ).toConst();
-          const boxMinY = meanY.sub(stdY.mul(gamma)).toConst();
-          const boxMaxY = meanY.add(stdY.mul(gamma)).toConst();
-
-          const prev = history(prevUV).toConst();
-          const prevKS = karisScale(prev.rgb).toConst();
-          const prevY = rgbToYCoCg(prev.rgb.mul(prevKS)).toConst();
-          const clippedY = clipHistoryToAABB(prevY, boxMinY, boxMaxY).toConst();
-          const clippedRGB = max(vec3(0.0), invKarisRGB(ycocgToRGB(clippedY))).toConst();
-          const tSlack = float(0.015).mul(float(1.0).sub(isFgDepthEdge));
-          const clippedT = clamp(
-            prev.a,
-            max(float(0.0), minT.sub(tSlack)),
-            min(float(1.0), maxT.add(tSlack)),
-          ).toConst();
-
-          const imcLiveMotion = u.uLocalInCloud.mul(0.18);
-          const pixelDelta = center.sub(rawPixel);
-          const confidence = smoothstep(float(0.02), float(0.42), dot(pixelDelta, pixelDelta));
-          const baseAlpha = mix(
-            confidence.mul(0.075).add(0.858),
-            float(0.72),
-            max(u.uMotionFactor, imcLiveMotion),
-          );
-          const edgeAlpha = baseAlpha.mul(mix(float(1.0), float(0.26), isFgDepthEdge));
-          // A moving foreground object can leave a hole in the history well
-          // outside today's silhouette. Reject those samples before blending.
-          const priorLogDist = prevDistanceTexNode
-            .sample(prevUV)
-            .level(float(0))
-            .r.mul(logRange)
-            .toConst();
-          const near = smoothstep(float(9), float(11), min(priorLogDist, centerLogDist)).oneMinus();
-          const disoccluded = smoothstep(
-            float(0.23),
-            float(0.91),
-            abs(priorLogDist.sub(centerLogDist)),
-          ).mul(near);
-          const temporalAlpha = edgeAlpha
-            .mul(disoccluded.oneMinus())
-            .mul(fgBypass)
-            .mul(flashRelax.mul(0.41).oneMinus())
-            .toConst();
-
-          result.assign(
-            vec4(
-              mix(denoisedCurr.rgb, clippedRGB, temporalAlpha),
-              mix(denoisedCurr.a, clippedT, temporalAlpha),
-            ),
-          );
-        });
-      },
-    );
+        result.assign(
+          vec4(
+            mix(denoisedCurr.rgb, clippedRGB, temporalAlpha),
+            mix(denoisedCurr.a, clippedT, temporalAlpha),
+          ),
+        );
+      });
+    });
 
     return result;
   });

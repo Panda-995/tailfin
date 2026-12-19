@@ -5,8 +5,13 @@ Start `pnpm build && pnpm preview`. With WebGPU Chrome and FFmpeg (libx264) avai
 ```sh
 pnpm playtest
 pnpm playtest:fleet
+pnpm playtest:clouds high
 pnpm record:showcase --base-url http://127.0.0.1:4173 --plan examples/lofoten.json --out exports/lofoten.mp4
 ```
+
+The [cloud check](../scripts/playtest-clouds.mjs) freezes a cloud bank and measures frame-to-frame flicker. It then repeats an A350 orbit, revealing the aircraft only on the final frame of the second run. Any lingering wing outline increases the difference between those two frames. The check runs at Balanced and Ultra in a 1440 × 810 viewport with remote map requests blocked.
+
+For GPU timings, select `performance`, `balanced`, `high` (default) or `ultra`. On adapters with timestamp queries the check reports median and p95 time from the end of the opaque scene through the last cloud pass over 64 moving frames per weather preset. Composite and bloom run afterwards. Use the same device and quality setting when comparing builds.
 
 ## Camera plans
 

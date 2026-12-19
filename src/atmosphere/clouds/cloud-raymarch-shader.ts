@@ -7,12 +7,10 @@ import {
   exp,
   float,
   Fn,
+  floor,
   fract,
   getViewPosition,
   If,
-  isBackgroundDepth,
-  length,
-  log2,
   Loop,
   max,
   min,
@@ -22,7 +20,6 @@ import {
   pow,
   property,
   screenCoordinate,
-  screenUV,
   smoothstep,
   sqrt,
   vec2,
@@ -33,13 +30,23 @@ import {
 } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
 import {
+  CLOUD_DETAIL_CUTOFF,
   EARTH_CURVATURE_FACTOR,
+  IMC_NEAR_ONLY,
   MARCH_ITERS,
   MAX_CLOUD_DIST,
   type AtmosphereUniforms,
   type SkyRadianceEvalFn,
 } from '../atmosphere-uniforms';
-import { cloudPhase, cloudRadiance, createCloudOptics } from './cloud-scattering';
+import { cloudDepth } from './cloud-depth';
+import { cloudRowPhase } from './cloud-sampling';
+import {
+  cloudIndirect,
+  cloudPhase,
+  cloudRadiance,
+  createCloudOptics,
+  stormMoisture,
+} from './cloud-scattering';
 import { createCloudShafts } from './cloud-shafts';
 import type { CloudVolume } from './cloud-volume';
 
@@ -127,21 +134,23 @@ export function buildCloudRaymarchMaterial(
   });
 
   const outCloud = property('vec4');
-  const outMeta = property('vec4');
+  const outMeta = property('vec2');
 
   const rawRaymarchFn = Fn(() => {
-    const uvCoord = screenUV.add(u.uCloudSubpixel.mul(u.uCloudInvResolution)).toConst();
+    const strideX = u.uCloudStridePhase.x;
+    const rowPhase = cloudRowPhase(u, screenCoordinate.y);
+    const col = floor(screenCoordinate.x).mul(strideX).add(rowPhase).add(0.5);
+    const uvCoord = vec2(col, screenCoordinate.y)
+      .add(u.uCloudSubpixel)
+      .mul(u.uCloudInvResolution)
+      .toConst();
     const depthVal = float(sceneDepthNode.sample(uvCoord).r).toConst();
-    const isSky = isBackgroundDepth(depthVal).toConst();
     const hitViewPos = getViewPosition(uvCoord, depthVal, u.uCamProjInv).toConst();
-    const hitDist = length(hitViewPos).toConst();
-    const sceneDist = isSky.select(float(MAX_CLOUD_DIST), hitDist).toConst();
-    const logSceneDist = log2(sceneDist.add(1.0)).toConst();
+    const { end: sceneDist, logDepth, unbounded } = cloudDepth(u, depthVal, hitViewPos);
 
     const accumLight = vec3(0.0).toVar();
     const finalT = float(1.0).toVar();
     const hitDistKm = float(MAX_CLOUD_DIST * 0.001).toVar();
-    const hasCloud = float(0.0).toVar();
 
     If(u.uCloudsEnabled.greaterThan(0.5), () => {
       const viewPosMid = getViewPosition(uvCoord, float(0.5), u.uCamProjInv).toConst();
@@ -172,8 +181,8 @@ export function buildCloudRaymarchMaterial(
           .or(imcCoreActive.greaterThan(0.05))
           .and(sceneDist.greaterThan(2.6)),
         () => {
-          // Separate dimensions for the view, sunlight, stride and empty-space
-          // traversal. Sharing a single phase stamps an angular grid on lit faces.
+          // Dither positions inside a stratum. Moving its boundaries changes
+          // which filaments all subsequent samples land on.
           const ranks = textureLevel(
             samplingTexture,
             screenCoordinate.xy.div(samplingTexture.image.width),
@@ -181,13 +190,9 @@ export function buildCloudRaymarchMaterial(
           )
             .mul(255 / 256)
             .add(0.5 / 256);
-          const sequence = fract(
-            ranks.add(vec4(0.618034, 0.414214, 0.754878, 0.56984).mul(u.uTemporalJitter)),
-          ).toConst();
-          const jitter = sequence.r;
-          const lightJitter = sequence.g;
-          const strideScale = sequence.b.mul(0.088).add(0.956).toConst();
-          const skipScale = sequence.a.mul(0.19).add(0.905).toConst();
+          const sequence = fract(ranks.r.add(u.uTemporalJitter.mul(0.618034)));
+          const jitter = sequence.mul(0.68).add(0.16).toConst();
+          const probePhase = fract(ranks.g.add(u.uTemporalJitter.mul(0.754877))).toConst();
 
           const cosTheta = dot(rdWorld, u.uLightDir).toConst();
           const directSun = u.uLightColor
@@ -197,25 +202,7 @@ export function buildCloudRaymarchMaterial(
           const phase = cloudPhase(cosTheta);
 
           const transmittance = float(1.0).toVar();
-          const hitWeightSum = float(0.0).toVar();
           const hitDistSum = float(0.0).toVar();
-
-          const lowAltitudeHaze = smoothstep(float(2200), float(11000), roY).oneMinus().toConst();
-          const horizonTint = evalSkyRadiance(
-            normalize(
-              vec3(rdWorld.x, max(rdWorld.y, u.uEarthHorizonDip.negate().add(0.005)), rdWorld.z),
-            ),
-            float(0.0),
-            float(0.0),
-          ).toConst();
-
-          const towardSun = pow(max(cosTheta, float(0)), float(7)).toConst();
-          const nearTint = mix(
-            u.uMidSkyColor.mul(0.82),
-            horizonTint,
-            towardSun.mul(0.27).add(0.095),
-          ).toConst();
-          const aerosol = lowAltitudeHaze.mul(0.7).add(towardSun.mul(0.18)).toConst();
 
           If(imcCoreActive.greaterThan(0.05).and(sceneDist.greaterThan(u.uImcNearStart)), () => {
             const IMC_STEPS = 18;
@@ -236,95 +223,69 @@ export function buildCloudRaymarchMaterial(
 
               const t0 = u.uImcNearStart.add(imcSpan.mul(c0)).toConst();
               const t1 = u.uImcNearStart.add(imcSpan.mul(c1)).toConst();
-              const tNear = mix(t0, t1, jitter).toConst();
+              const tNear = mix(t0, min(t1, sceneDist), float(0.5)).toConst();
               const stepNear = max(float(0.8), min(t1, sceneDist).sub(t0)).toConst();
 
-              If(t0.lessThan(sceneDist).and(transmittance.greaterThan(0.0022)), () => {
-                const nearPos = u.uCameraPos.add(rdWorld.mul(tNear)).toConst();
-                const advPos = volume.toWeather(nearPos).toConst();
-                const relNear = tNear.sub(u.uImcNearStart);
-
-                const cellS = texture3DLevel(
-                  u.noise3DTexture,
-                  advPos.mul(float(1.0 / 560.0)),
-                  float(0.0),
-                );
-                const midDet = texture3DLevel(
-                  u.detail3DTexture,
-                  advPos.mul(float(1.0 / 125.0)),
-                  float(0.0),
-                );
-
-                const macroShaft = smoothstep(
-                  float(0.24),
-                  float(0.76),
-                  cellS.r.mul(0.64).add(cellS.g.mul(0.36)),
-                );
-                const midRoll = midDet.r.mul(0.56).add(midDet.g.mul(0.28)).add(midDet.a.mul(0.16));
-                const rawSwirl = macroShaft.mul(0.48).add(midRoll.mul(0.52));
-
-                const nearGate = smoothstep(u.uImcNearStart, u.uImcNearStart.add(10.5), tNear);
-                const billowWall = smoothstep(float(0.44), float(0.66), rawSwirl);
-                const farCoreLock = smoothstep(float(92.0), float(175.0), relNear).mul(0.92);
-                const localDensity = max(billowWall, farCoreLock).mul(nearGate);
-
-                const tapPos = advPos.add(stormLightDir.mul(85.0));
-                const tapMacro = texture3DLevel(
-                  u.noise3DTexture,
-                  tapPos.mul(float(1.0 / 560.0)),
-                  float(0.0),
-                ).r;
-                const occl = clamp(
-                  tapMacro.mul(0.66).add(midDet.b.mul(0.34)),
-                  float(0.0),
-                  float(1.0),
-                );
-                const shaftLight = exp(occl.mul(-3.5))
-                  .mul(mix(float(0.14), float(1.0), macroShaft))
-                  .mul(mix(float(0.46), float(1.52), shaftBias));
-
-                const broodingCore = u.uCloudTopAmbient.mul(0.42);
-                const mistSilver = u.uCloudTopAmbient.mul(2.8).add(directSun.mul(0.085));
-                const ridgeCrest = smoothstep(float(0.38), float(0.74), midRoll).mul(0.36);
-                const billowShade = clamp(
-                  pow(clamp(shaftLight.mul(1.72), float(0.0), float(1.0)), float(1.08)).add(
-                    ridgeCrest.mul(mix(float(0.3), float(1.0), macroShaft)),
-                  ),
-                  float(0.0),
-                  float(1.0),
-                );
-                const stepCol = mix(broodingCore, mistSilver, billowShade)
-                  .add(directSun.mul(u.uSunVisibility.mul(0.08).mul(billowShade)))
-                  .add(lightningScatter(nearPos).mul(billowShade.mul(0.58).add(0.12)))
-                  .toVar();
-
-                const pDelta = nearPos.sub(u.uPortWingPos);
-                const sDelta = nearPos.sub(u.uStbdWingPos);
-                const dPortSq = dot(pDelta, pDelta);
-                const dStbdSq = dot(sDelta, sDelta);
-                const xenonLocal = exp(dPortSq.mul(-0.026)).add(exp(dStbdSq.mul(-0.026)));
-                const portTiny = exp(dPortSq.mul(-0.22));
-                const stbdTiny = exp(dStbdSq.mul(-0.22));
-                stepCol.addAssign(
-                  vec3(0.88, 0.95, 1.0)
-                    .mul(xenonLocal.mul(u.uStrobePulse).mul(1.85))
-                    .add(vec3(1.0, 0.14, 0.1).mul(portTiny.mul(0.18)))
-                    .add(vec3(0.1, 1.0, 0.36).mul(stbdTiny.mul(0.18)))
-                    .mul(u.uWingLights),
-                );
-
-                const sigmaExt = mix(float(0.0035), float(0.108), localDensity)
-                  .mul(nearGate)
-                  .mul(imcCoreActive);
-                const nearT = exp(sigmaExt.mul(stepNear).negate()).toConst();
-                const nearOpac = float(1.0).sub(nearT);
-                const nearW = transmittance.mul(nearOpac).toConst();
-
-                accumLight.addAssign(stepCol.mul(nearW));
-                hitDistSum.addAssign(tNear.mul(nearW));
-                hitWeightSum.addAssign(nearW);
-                transmittance.mulAssign(nearT);
+              If(t0.greaterThanEqual(sceneDist).or(transmittance.lessThanEqual(0.0022)), () => {
+                Break();
               });
+              const nearPos = u.uCameraPos.add(rdWorld.mul(tNear)).toConst();
+              const advPos = volume.advect(volume.toWeather(nearPos).toConst()).toConst();
+              const { sigma, macroShaft, midRoll, midDet } = stormMoisture(u, advPos, tNear);
+
+              const tapPos = advPos.add(stormLightDir.mul(85.0));
+              const tapMacro = texture3DLevel(
+                u.noise3DTexture,
+                tapPos.mul(1 / 560).add(u.uCloudEddy.xyz.mul(3)),
+                float(0.0),
+              ).r;
+              const occl = clamp(
+                tapMacro.mul(0.66).add(midDet.b.mul(0.34)),
+                float(0.0),
+                float(1.0),
+              );
+              const shaftLight = exp(occl.mul(-3.5))
+                .mul(mix(float(0.14), float(1.0), macroShaft))
+                .mul(mix(float(0.46), float(1.52), shaftBias));
+
+              const broodingCore = u.uCloudTopAmbient.mul(0.42);
+              const mistSilver = u.uCloudTopAmbient.mul(2.8).add(directSun.mul(0.085));
+              const ridgeCrest = smoothstep(float(0.38), float(0.74), midRoll).mul(0.36);
+              const billowShade = clamp(
+                pow(clamp(shaftLight.mul(1.72), float(0.0), float(1.0)), float(1.08)).add(
+                  ridgeCrest.mul(mix(float(0.3), float(1.0), macroShaft)),
+                ),
+                float(0.0),
+                float(1.0),
+              );
+              const stepCol = mix(broodingCore, mistSilver, billowShade)
+                .add(directSun.mul(u.uSunVisibility.mul(0.08).mul(billowShade)))
+                .add(lightningScatter(nearPos).mul(billowShade.mul(0.58).add(0.12)))
+                .toVar();
+
+              const pDelta = nearPos.sub(u.uPortWingPos);
+              const sDelta = nearPos.sub(u.uStbdWingPos);
+              const dPortSq = dot(pDelta, pDelta);
+              const dStbdSq = dot(sDelta, sDelta);
+              const xenonLocal = exp(dPortSq.mul(-0.026)).add(exp(dStbdSq.mul(-0.026)));
+              const portTiny = exp(dPortSq.mul(-0.22));
+              const stbdTiny = exp(dStbdSq.mul(-0.22));
+              stepCol.addAssign(
+                vec3(0.88, 0.95, 1.0)
+                  .mul(xenonLocal.mul(u.uStrobePulse).mul(1.85))
+                  .add(vec3(1.0, 0.14, 0.1).mul(portTiny.mul(0.18)))
+                  .add(vec3(0.1, 1.0, 0.36).mul(stbdTiny.mul(0.18)))
+                  .mul(u.uWingLights),
+              );
+
+              const nearT = exp(sigma.mul(stepNear).negate()).toConst();
+              const nearOpac = float(1.0).sub(nearT);
+              const nearW = transmittance.mul(nearOpac).toConst();
+
+              accumLight.addAssign(stepCol.mul(nearW));
+              hitDistSum.addAssign(tNear.mul(nearW));
+
+              transmittance.mulAssign(nearT);
             });
           }).ElseIf(u.uLocalInCloud.greaterThan(0.05).and(sceneDist.greaterThan(6.0)), () => {
             const fringeDists: readonly [number, number][] = [
@@ -340,7 +301,10 @@ export function buildCloudRaymarchMaterial(
                 const nearPos = u.uCameraPos.add(rdWorld.mul(tNear)).toConst();
                 const nearDet = texture3DLevel(
                   u.detail3DTexture,
-                  volume.toWeather(nearPos).mul(float(1.0 / 135.0)),
+                  volume
+                    .advect(volume.toWeather(nearPos).toConst())
+                    .mul(1 / 135)
+                    .add(u.uCloudEddy.xyz.mul(8)),
                   float(0.0),
                 );
                 const fringeCol = mix(
@@ -355,7 +319,7 @@ export function buildCloudRaymarchMaterial(
                 const nearW = transmittance.mul(float(1.0).sub(nearT)).toConst();
                 accumLight.addAssign(fringeCol.mul(nearW));
                 hitDistSum.addAssign(tNear.mul(nearW));
-                hitWeightSum.addAssign(nearW);
+
                 transmittance.mulAssign(nearT);
               });
             }
@@ -365,47 +329,75 @@ export function buildCloudRaymarchMaterial(
             .mul(2.0)
             .mul(u.uCloudInvResolution.y)
             .toConst();
-          const maxCoarseStep = clamp(marchSpan.div(14), float(380), float(1500)).toConst();
+          const featherSpan = mix(
+            float(15),
+            float(154),
+            smoothstep(float(250), float(2450), sceneDist),
+          ).toConst();
           const t = tStart.toVar();
           const emptyRun = float(0).toVar();
+          const skipped = float(0).toVar();
+          const resume = float(0).toVar();
 
           Loop(MARCH_ITERS, () => {
-            If(t.greaterThanEqual(tEnd).or(transmittance.lessThan(0.012)), () => {
-              Break();
-            });
+            If(
+              t
+                .greaterThanEqual(tEnd)
+                .or(transmittance.lessThan(0.019))
+                .or(imcCoreActive.greaterThan(IMC_NEAR_ONLY)),
+              () => {
+                Break();
+              },
+            );
 
             const footprint = t.mul(pixelAngle).toConst();
             const fineStep = clamp(
-              max(footprint.mul(2.4), t.mul(0.0054)),
-              float(17.0),
+              max(footprint.mul(2.6), t.mul(0.0059)),
+              float(20.0),
               float(210.0),
-            )
-              .mul(strideScale)
-              .toConst();
+            ).toConst();
             const curStep = min(
-              maxCoarseStep,
-              fineStep.mul(min(float(4.1), emptyRun.mul(0.8).add(1))),
+              float(575),
+              fineStep.mul(
+                min(
+                  float(2.85),
+                  max(transmittance.oneMinus().mul(0.92), emptyRun.mul(0.62)).add(1),
+                ),
+              ),
             ).toConst();
             const stepLen = min(curStep, tEnd.sub(t)).toConst();
             const tSample = t.add(stepLen.mul(jitter)).toConst();
             const samplePos = u.uCameraPos.add(rdWorld.mul(tSample)).toConst();
-            const parcel = volume.toWeather(samplePos).toConst();
+            const parcel = volume.advect(volume.toWeather(samplePos).toConst()).toConst();
             const blend = volume.cascadeWeight(parcel).toConst();
             const field = volume.sampleField(parcel, blend).toConst();
-            If(field.r.lessThan(0.268), () => {
-              const empty = smoothstep(float(0.051), float(0.268), field.r).oneMinus();
-              const skip = min(maxCoarseStep, max(curStep, empty.mul(564).add(104)));
-              emptyRun.assign(2);
-              t.addAssign(skip.mul(skipScale));
-            }).Else(() => {
-              const detailLod = max(footprint, fineStep.mul(0.18)).toConst();
-              const distFade = smoothstep(float(76000), float(114000), tSample).oneMinus();
-              const featherSpan = mix(
-                float(15),
-                float(154),
-                smoothstep(float(250), float(2450), sceneDist),
+            If(field.r.lessThan(CLOUD_DETAIL_CUTOFF), () => {
+              // Phase only the first skip in clear air. A regular probe grid
+              // starting at the layer ceiling prints contours on steep banks.
+              const reach = clamp(t.mul(0.056), float(405), float(1860));
+              const stride = mix(
+                reach,
+                fineStep.mul(1.75),
+                smoothstep(float(0.089), float(0.334), field.r),
               );
-              const depthFeather = isSky.select(
+              const probe = t.greaterThanEqual(resume);
+              const skipPhase = skipped.greaterThan(0).select(float(1), probePhase);
+              const jump = mix(fineStep, stride, skipPhase).toConst();
+              skipped.assign(probe.select(jump, float(0)));
+              t.addAssign(probe.select(jump, max(fineStep, resume.sub(t).mul(0.28))));
+              emptyRun.assign(0);
+            }).Else(() => {
+              // The endpoint density cannot tell where the first wisp began.
+              If(skipped.greaterThan(fineStep.mul(2)).and(field.r.greaterThan(0.355)), () => {
+                resume.assign(t.add(fineStep));
+                t.subAssign(skipped.mul(0.8));
+                skipped.assign(0);
+                Continue();
+              });
+              skipped.assign(0);
+              const detailLod = max(footprint, fineStep.mul(0.265)).toConst();
+              const distFade = smoothstep(float(76000), float(114000), tSample).oneMinus();
+              const depthFeather = unbounded.select(
                 float(1.0),
                 smoothstep(float(0.0), featherSpan, sceneDist.sub(tSample)),
               );
@@ -417,41 +409,23 @@ export function buildCloudRaymarchMaterial(
               If(dens.greaterThan(0.000047), () => {
                 // A coarse hit brackets a boundary, not a whole slab of
                 // homogeneous vapour. Revisit that interval at the fine stride.
-                If(stepLen.greaterThan(fineStep.mul(2.0)).and(dens.greaterThan(0.065)), () => {
+                const tau = dens.mul(stepLen).mul(u.uCloudSigma).toConst();
+                If(stepLen.greaterThan(fineStep.mul(2.38)).and(tau.greaterThan(0.121)), () => {
                   emptyRun.assign(0);
                   Continue();
                 });
-                const pathLength = mix(stepLen, min(stepLen, fineStep), jitter).toConst();
                 emptyRun.assign(0);
-                const light = localLight(
-                  parcel,
-                  blend,
-                  detailLod,
-                  lightJitter,
-                  dens,
-                  field,
-                ).toConst();
+                const light = localLight(parcel, blend, dens, field).toConst();
                 const scatterCol = cloudRadiance(u, phase, light, field, vec3(directSun), dens).add(
                   lightningScatter(samplePos),
                 );
-                const intoLimb = smoothstep(float(18_000), float(102_000), tSample);
-                const opticalPath = u.uAerialExtinction.mul(tSample);
-                const rayleigh = exp(roY.add(max(float(0), parcel.y)).mul(-1 / 16400));
-                const extinction = vec3(0.43, 0.75, 1.48)
-                  .mul(rayleigh)
-                  .add(aerosol)
-                  .add(intoLimb.mul(1.18));
-                const transmission = exp(extinction.mul(opticalPath).negate());
-                const inscatter = mix(nearTint, horizonTint, intoLimb);
-                const finalScatter = mix(inscatter, scatterCol, transmission);
-
-                const stepTrans = exp(dens.mul(pathLength).mul(u.uCloudSigma).negate()).toConst();
+                const stepTrans = exp(tau.negate()).toConst();
                 const stepOpac = float(1.0).sub(stepTrans).toConst();
                 const contribW = transmittance.mul(stepOpac).toConst();
 
-                accumLight.addAssign(finalScatter.mul(contribW));
+                accumLight.addAssign(scatterCol.mul(contribW));
                 hitDistSum.addAssign(tSample.mul(contribW));
-                hitWeightSum.addAssign(contribW);
+
                 transmittance.mulAssign(stepTrans);
               }).Else(() => {
                 emptyRun.addAssign(1.0);
@@ -464,21 +438,74 @@ export function buildCloudRaymarchMaterial(
           // Remapping only alpha leaves a bright fringe over the ground.
           finalT.assign(transmittance);
           const cloudOpac = float(1.0).sub(finalT).toConst();
-          hasCloud.assign(smoothstep(float(0.003), float(0.05), cloudOpac));
-          If(hitWeightSum.greaterThan(0.002), () => {
-            const rawHitKm = clamp(hitDistSum.div(hitWeightSum), float(6.0), float(MAX_CLOUD_DIST))
+          If(cloudOpac.greaterThan(0.002), () => {
+            const rawHitKm = clamp(hitDistSum.div(cloudOpac), float(6.0), float(MAX_CLOUD_DIST))
               .mul(0.001)
               .toConst();
             const hitTrust = smoothstep(float(0.06), float(0.45), cloudOpac);
             hitDistKm.assign(mix(slabHitKm, rawHitKm, hitTrust));
+
+            // Atmospheric extinction changes on kilometre scales. Evaluate
+            // it once at the radiance centroid, preserving premultiplication.
+            If(rawHitKm.greaterThan(0.16), () => {
+              const travel = rawHitKm.mul(1000).toConst();
+              const center = u.uCameraPos.add(rdWorld.mul(travel)).toConst();
+              const fill = cloudIndirect(u, volume, center, vec3(directSun));
+              const fillWeight = smoothstep(float(160), float(360), travel);
+              accumLight.addAssign(fill.mul(cloudOpac).mul(fillWeight));
+              const horizonTint = evalSkyRadiance(
+                normalize(
+                  vec3(
+                    rdWorld.x,
+                    max(rdWorld.y, u.uEarthHorizonDip.negate().add(0.005)),
+                    rdWorld.z,
+                  ),
+                ),
+                float(0),
+                float(0),
+              ).toConst();
+              const towardSun = pow(max(cosTheta, float(0)), float(7)).toConst();
+              const nearTint = mix(
+                u.uMidSkyColor.mul(0.82),
+                horizonTint,
+                towardSun.mul(0.27).add(0.095),
+              );
+              const aerosol = smoothstep(float(2200), float(11000), roY)
+                .oneMinus()
+                .mul(0.7)
+                .add(towardSun.mul(0.18));
+              const intoLimb = smoothstep(float(18_000), float(102_000), travel);
+              const rayleigh = exp(
+                roY.add(max(float(0), roY.add(rdY.mul(travel)))).mul(-1 / 16400),
+              );
+              const extinction = vec3(0.43, 0.75, 1.48)
+                .mul(rayleigh)
+                .add(aerosol)
+                .add(intoLimb.mul(1.18));
+              const transmission = exp(extinction.mul(u.uAerialExtinction.mul(travel)).negate());
+              const inscatter = mix(nearTint, horizonTint, intoLimb).mul(cloudOpac);
+              accumLight.assign(mix(inscatter, accumLight, transmission));
+            });
           });
         },
       );
 
       const airStart = roY.greaterThan(slabMax).select(tStart, float(0));
       const airExit = rdY.greaterThan(0).select(tEnd, float(MAX_CLOUD_DIST));
-      const front = mix(min(sceneDist, float(51_000)), hitDistKm.mul(1000), finalT.oneMinus());
-      const airEnd = min(airExit, min(sceneDist, min(front, float(51_000))));
+      // A hull masks the depth of the ocean behind it. Bound the air column
+      // by the curved sea surface or it leaves an extra 51 km of haze in history.
+      const seaD = rdY.mul(rdY).sub(
+        rdY
+          .mul(rdY)
+          .oneMinus()
+          .mul(4 * EARTH_CURVATURE_FACTOR)
+          .mul(roY),
+      );
+      const sea = roY.mul(2).div(max(float(1e-6), sqrt(max(float(0), seaD)).sub(rdY)));
+      const hitsSea = rdY.lessThan(0).and(seaD.greaterThan(0)).and(unbounded);
+      const back = min(hitsSea.select(sea, sceneDist), float(51_000)).toConst();
+      const front = mix(back, hitDistKm.mul(1000), finalT.oneMinus());
+      const airEnd = min(airExit, min(back, front));
       If(airEnd.greaterThan(airStart.add(240)).and(u.uImcCoreStrength.lessThan(0.05)), () => {
         const b = textureLevel(
           samplingTexture,
@@ -493,7 +520,7 @@ export function buildCloudRaymarchMaterial(
     });
 
     outCloud.assign(vec4(accumLight, finalT));
-    outMeta.assign(vec4(hitDistKm, logSceneDist, hasCloud, float(1.0)));
+    outMeta.assign(vec2(hitDistKm, logDepth));
     return vec4(0.0);
   });
 

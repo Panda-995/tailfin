@@ -9,6 +9,7 @@ import {
   int,
   Loop,
   max,
+  min,
   mix,
   pow,
   smoothstep,
@@ -35,7 +36,7 @@ export function createCloudShafts(u: AtmosphereUniforms, volume: CloudVolume) {
       // liquid water content across the curtain, keeping the fall direction.
       const projected = p.xz.add(vec2(0.39, -0.26).mul(drop)).toConst();
       const pos = vec3(projected.x, source, projected.y).toConst();
-      const sourceWater = volume.sampleField(pos, volume.cascadeWeight(pos)).a;
+      const sourceWater = volume.sampleField(volume.advect(pos), volume.cascadeWeight(pos)).a;
       const shear = vec2(dot(projected, vec2(0.68, -0.47)), dot(projected, vec2(0.56, 0.83)));
       const streaks = textureLevel(u.weatherTexture, shear.mul(vec2(0.00013, 0.00038)), float(0));
       const veil = smoothstep(float(0.27), float(0.94), sourceWater)
@@ -52,7 +53,13 @@ export function createCloudShafts(u: AtmosphereUniforms, volume: CloudVolume) {
     If(
       span.greaterThan(240).and(u.uSunDir.y.greaterThan(-0.07).or(u.uRainColumn.greaterThan(0))),
       () => {
-        const taps = u.uRainColumn.greaterThan(0.01).select(int(19), int(7));
+        const wet = u.uRainColumn.greaterThan(0.01);
+        const taps = int(
+          min(
+            wet.select(float(14), float(7)),
+            span.mul(0.0011).add(wet.select(float(4), float(3))),
+          ),
+        );
         const step = span.div(float(taps)).toConst();
         const mu = max(float(0), dot(rd, u.uSunDir)).toConst();
         const mie = pow(mu, float(7))
@@ -79,8 +86,8 @@ export function createCloudShafts(u: AtmosphereUniforms, volume: CloudVolume) {
             .mul(1.13);
           const sigma = air.add(rainLoad).toConst();
           const t = exp(sigma.mul(step).negate()).toConst();
-          const wet = clamp(rainLoad.div(max(float(1e-8), sigma)), float(0), float(1));
-          const scattered = mix(haze, rainColor, wet).add(amber.mul(visibility));
+          const wetWeight = clamp(rainLoad.div(max(float(1e-8), sigma)), float(0), float(1));
+          const scattered = mix(haze, rainColor, wetWeight).add(amber.mul(visibility));
           light.addAssign(scattered.mul(trans).mul(t.oneMinus()));
           trans.mulAssign(t);
         });

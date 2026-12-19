@@ -9,6 +9,7 @@ import {
   floor,
   Fn,
   fract,
+  getViewPosition,
   hash,
   If,
   length,
@@ -28,6 +29,7 @@ import {
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { AtmosphereUniforms } from '../atmosphere-uniforms';
+import { cloudDepth } from '../clouds/cloud-depth';
 
 export interface WindshieldRainUniforms {
   readonly uCockpitInvRot: THREE.UniformNode<'mat3'>;
@@ -136,6 +138,7 @@ export function createApplyWindscreenRain(params: {
   u: AtmosphereUniforms;
   w: WindshieldRainUniforms;
   sceneColorNode: THREE.TextureNode;
+  sceneDepthNode: THREE.TextureNode;
   resolvedCloudTex: THREE.TextureNode;
 }) {
   const { u, w, sceneColorNode, resolvedCloudTex } = params;
@@ -363,14 +366,16 @@ export function createApplyWindscreenRain(params: {
             const refrOffset = beadCov.greaterThan(0.02).select(beadOffset, trailOffset);
             const refrUv = clamp(uvCoord.add(refrOffset), vec2(0.002), vec2(0.998));
 
-            const refrRgb = sceneColorNode.sample(refrUv).level(float(0.0)).rgb.toVar();
+            const scene = sceneColorNode.sample(refrUv).level(float(0)).toConst();
+            const refrRgb = scene.rgb.toVar();
             If(u.uCloudsEnabled.greaterThan(0.5), () => {
-              const refrCloud = resolvedCloudTex.sample(refrUv).level(float(0.0));
-              refrRgb.assign(
-                refrRgb
-                  .mul(clamp(refrCloud.a, float(0.0), float(1.0)))
-                  .add(max(vec3(0.0), refrCloud.rgb)),
-              );
+              const depth = float(params.sceneDepthNode.sample(refrUv).level(float(0)).r).toConst();
+              const view = getViewPosition(refrUv, depth, u.uCamProjInv).toConst();
+              If(cloudDepth(u, depth, view).airframe.not(), () => {
+                const cloud = resolvedCloudTex.sample(refrUv).level(float(0)).toConst();
+                const lit = scene.rgb.mul(clamp(cloud.a, 0, 1)).add(max(vec3(0), cloud.rgb));
+                refrRgb.assign(mix(scene.rgb, lit, scene.a));
+              });
             });
 
             const wetLight = mix(u.uCloudBaseAmbient.mul(0.3), baseRgb, float(0.67));

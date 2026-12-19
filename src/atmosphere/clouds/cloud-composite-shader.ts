@@ -20,27 +20,29 @@ import {
 } from 'three/tsl';
 import type { LightningPass } from '../weather/lightning-pass';
 import type * as THREE from 'three/webgpu';
-import {
-  MAX_CLOUD_DIST,
-  WEATHER_WORLD_SPAN,
-  type AtmosphereUniforms,
-} from '../atmosphere-uniforms';
+import { MAX_CLOUD_DIST, type AtmosphereUniforms } from '../atmosphere-uniforms';
 import { createApplyWindscreenRain, type WindshieldRainUniforms } from '../weather/windshield-rain';
+import { cloudDepth } from './cloud-depth';
+import { createAircraftCloudMask } from './cloud-scattering';
+import type { CloudVolume } from './cloud-volume';
 
 export function buildCloudCompositeNode(params: {
   u: AtmosphereUniforms;
+  volume: CloudVolume;
   lightning: LightningPass;
   windshield: WindshieldRainUniforms;
   sceneColorNode: THREE.TextureNode;
-  sceneDepthNode: THREE.Node<'float'>;
+  sceneDepthNode: THREE.TextureNode;
   resolvedCloudTex: THREE.TextureNode;
 }): THREE.Node<'vec4'> {
   const { u, lightning, windshield, sceneColorNode, sceneDepthNode, resolvedCloudTex } = params;
+  const aircraftCloudMask = createAircraftCloudMask(u, params.volume);
 
   const applyWindscreenRain = createApplyWindscreenRain({
     u,
     w: windshield,
     sceneColorNode,
+    sceneDepthNode,
     resolvedCloudTex,
   });
 
@@ -48,7 +50,7 @@ export function buildCloudCompositeNode(params: {
     const sceneCol = sceneColorNode;
     const outRgb = sceneCol.rgb.toVar();
 
-    const depthVal = float(sceneDepthNode).toConst();
+    const depthVal = float(sceneDepthNode.r).toConst();
     const isSky = isBackgroundDepth(depthVal).toConst();
     const hitViewPos = getViewPosition(screenUV, depthVal, u.uCamProjInv).toConst();
     const hitDist = length(hitViewPos).toConst();
@@ -61,7 +63,11 @@ export function buildCloudCompositeNode(params: {
       const upsampled = resolvedCloudTex.sample(screenUV).level(float(0)).toConst();
       const crispCloudRgb = max(vec3(0.0), upsampled.rgb);
 
-      const cloudMask = smoothstep(float(2.5), float(5.8), sceneDist);
+      const cloudMask = smoothstep(float(2.5), float(5.8), sceneDist).toVar();
+      const { airframe } = cloudDepth(u, depthVal, hitViewPos);
+      If(airframe, () => {
+        cloudMask.mulAssign(aircraftCloudMask(rdW, sceneDist, upsampled.a.oneMinus()));
+      });
       const finalT = mix(float(1.0), clamp(upsampled.a, float(0.0), float(1.0)), cloudMask);
       // Scene alpha records the background fraction under fine foreground
       // geometry. Attenuate *both* terms, or a sunlit line goes black when
@@ -87,9 +93,14 @@ export function buildCloudCompositeNode(params: {
           for (const [tOff, freq, weight] of shellOffsets) {
             const effShell = u.uImcNearStart.add(float(tOff));
             const shellGate = smoothstep(effShell.sub(1.2), effShell.add(1.8), sceneDist);
-            const drift = u.uWindOffset.mul(WEATHER_WORLD_SPAN);
-            const pShell = u.uCameraPos.add(rdW.mul(effShell)).add(vec3(drift.x, 0, drift.y));
-            const detS = texture3DLevel(u.detail3DTexture, pShell.mul(float(freq)), float(0.0));
+            const local = params.volume.toWeather(u.uCameraPos.add(rdW.mul(effShell))).toConst();
+            const pShell = params.volume.advect(local);
+            const scroll = u.uCloudEddy.xyz.mul(13);
+            const detS = texture3DLevel(
+              u.detail3DTexture,
+              pShell.mul(float(freq)).add(scroll),
+              float(0),
+            );
             const wispVal = smoothstep(
               float(0.5),
               float(0.86),

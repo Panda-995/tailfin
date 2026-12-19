@@ -2,6 +2,7 @@ import { context, passTexture, texture } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import {
   CLOUD_RT_SCALE,
+  IMC_NEAR_ONLY,
   MAX_CLOUD_RT_LONG_EDGE,
   MAX_CLOUD_RESOLVE_EDGE,
   type AtmosphereUniforms,
@@ -9,7 +10,7 @@ import {
 } from '../atmosphere-uniforms';
 import { buildCloudRaymarchMaterial } from './cloud-raymarch-shader';
 import { buildCloudResolveMaterial } from './cloud-resolve-shader';
-import { createCloudSamplingTexture, setCloudSubpixel } from './cloud-sampling';
+import { createCloudSamplingTexture, setCloudSampling } from './cloud-sampling';
 import type { CloudBudget } from '@engine/core/flight-quality';
 import type { CloudVolume } from './cloud-volume';
 
@@ -122,14 +123,16 @@ export class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
     this._rawRT = new THREE.RenderTarget(1, 1, { ...rtOpts, count: 2 });
     this._rawRT.textures[0]!.name = 'VolumetricClouds.rawColor';
     this._rawRT.textures[1]!.name = 'VolumetricClouds.rawMeta';
+    this._rawRT.textures[1]!.format = THREE.RGFormat;
 
     const historyTarget = (key: string) => {
       const rt = new THREE.RenderTarget(1, 1, { ...rtOpts, count: 2 });
       rt.texture.name = 'VolumetricClouds.accum' + key;
       const distance = rt.textures[1]!;
       distance.name = 'VolumetricClouds.distance' + key;
-      distance.format = THREE.RedFormat;
+      distance.format = THREE.RGFormat;
       distance.type = THREE.UnsignedByteType;
+      distance.minFilter = distance.magFilter = THREE.NearestFilter;
       return rt;
     };
     this._accumReadRT = historyTarget('A');
@@ -232,6 +235,7 @@ export class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
 
         // Reset cloud targets to zero radiance and full transmittance (0, 0, 0, 1) once when disabled.
         renderer.setClearColor(0x000000, 1);
+        this._rawRT.scissorTest = false;
         renderer.setRenderTarget(this._rawRT);
         renderer.clearColor();
         renderer.setRenderTarget(this._accumReadRT);
@@ -248,8 +252,13 @@ export class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
       return;
     }
 
-    this._uniforms.uHistoryValid.value = this._historyResetRequested ? 0.0 : 1.0;
-    setCloudSubpixel(this._uniforms.uCloudSubpixel.value, this._uniforms.uTemporalJitter.value);
+    // Dense IMC resolves entirely in the deterministic 210 m near march.
+    // Reprojecting its rapid foreground motion adds lag and no extra detail.
+    const nearOnly = this._uniforms.uImcCoreStrength.value > IMC_NEAR_ONLY;
+    this._uniforms.uHistoryValid.value = this._historyResetRequested || nearOnly ? 0.0 : 1.0;
+    const columns = setCloudSampling(this._uniforms, w, h, nearOnly);
+    this._rawRT.scissorTest = columns < w;
+    this._rawRT.scissor.set(0, 0, columns, h);
 
     const saved =
       this._rendererState === null
@@ -262,21 +271,23 @@ export class VolumetricCloudTemporalNode extends THREE.Node<'vec4'> {
     renderer.setRenderTarget(this._rawRT);
     this._quadMesh.render(renderer);
 
-    this._prevAccumTexNode.value = this._accumReadRT.texture;
-    this._prevDistanceTexNode.value = this._accumReadRT.textures[1]!;
-    this._quadMesh.material = this._resolveMaterial;
-    this._quadMesh.name = 'VolumetricClouds.TemporalResolve';
-    renderer.setRenderTarget(this._accumWriteRT);
-    this._quadMesh.render(renderer);
+    if (nearOnly) {
+      this._resolvedTexNode.value = this._rawRT.texture;
+    } else {
+      this._prevAccumTexNode.value = this._accumReadRT.texture;
+      this._prevDistanceTexNode.value = this._accumReadRT.textures[1]!;
+      this._quadMesh.material = this._resolveMaterial;
+      this._quadMesh.name = 'VolumetricClouds.TemporalResolve';
+      renderer.setRenderTarget(this._accumWriteRT);
+      this._quadMesh.render(renderer);
 
+      this._resolvedTexNode.value = this._accumWriteRT.texture;
+      const temp = this._accumReadRT;
+      this._accumReadRT = this._accumWriteRT;
+      this._accumWriteRT = temp;
+    }
     renderer.setRenderTarget(null);
-
-    this._resolvedTexNode.value = this._accumWriteRT.texture;
-    const temp = this._accumReadRT;
-    this._accumReadRT = this._accumWriteRT;
-    this._accumWriteRT = temp;
-
-    this._historyResetRequested = false;
+    this._historyResetRequested = nearOnly;
     this._needsClearWhenDisabled = true;
 
     THREE.RendererUtils.restoreRendererState(renderer, this._rendererState);
