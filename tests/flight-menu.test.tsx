@@ -5,6 +5,7 @@ import { createAgent, type AgentStep } from '@ui-sdk/react/agent';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { factoryFinish } from '@/aircraft/finish';
+import { FLEET } from '@/config/fleet.catalog';
 import { FLIGHT_KEYS, STANDARD_PAD, keycap } from '@/config/flight-controls';
 import { DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
 import type { FinishPreview, FlightRuntime } from '@/contracts';
@@ -15,6 +16,7 @@ import { describeFrame, type RevisitControls } from '@/navigation/flight-frame';
 import { createInitialTelemetry } from '@/simulation/flight-atmosphere';
 import { FlybyDialog } from '@/ui/atlas/FlybyDialog';
 import { FlightShortcuts } from '@/ui/menu/FlightShortcuts';
+import { Hangar } from '@/ui/hangar/Hangar';
 import { LiveryStudio } from '@/ui/hangar/LiveryStudio';
 import { PhotoCollage } from '@/ui/album/PhotoCollage';
 import { deferred } from './deferred';
@@ -48,10 +50,10 @@ afterEach(() => {
   approve = false;
 });
 
-async function show(children: ReactNode) {
+async function show(children: ReactNode, role: 'dialog' | 'searchbox' = 'dialog') {
   const session = await createLanguageSession({ saved: 'en', languages: ['en'], save: () => true });
   render(<LanguageProvider session={session}>{children}</LanguageProvider>);
-  await screen.findByRole('dialog');
+  await screen.findByRole(role);
 }
 
 function visibleControls(...expected: string[]) {
@@ -85,6 +87,21 @@ function studio() {
   return { handle, dismiss, preview };
 }
 
+async function openHangar(getFinish: FlightRuntime['getFinish'] = factoryFinish) {
+  const handle = {
+    ...studio().handle,
+    getFinish,
+    setAircraft: vi.fn<FlightRuntime['setAircraft']>().mockResolvedValue(undefined),
+    getAircraftCover: vi.fn<FlightRuntime['getAircraftCover']>().mockResolvedValue(undefined),
+  };
+  await show(<Hangar handle={handle} aircraft="an-225" />, 'searchbox');
+  return {
+    handle,
+    user: userEvent.setup(),
+    search: screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search aircraft' }),
+  };
+}
+
 const frame = describeFrame(DEFAULT_FLIGHT_SETTINGS, createInitialTelemetry('swiss-alps', 0.8));
 const code = flightCode({ kind: 'view', frame });
 function flyby() {
@@ -101,6 +118,95 @@ function flyby() {
 }
 
 describe('Flight menu controls', () => {
+  it('combines aircraft categories and search without changing the flight', async () => {
+    const { user, search, handle } = await openHangar();
+    const count = screen.getByRole('status');
+    const fleet = Object.values(FLEET);
+    const transports = fleet.filter((item) => item.category === 'transport');
+    expect(count.textContent).toBe(fleet.length + ' aircraft');
+    const transport = screen.getByRole('radio', { name: 'Transport' });
+    await user.click(transport);
+    expect(screen.getAllByRole('region')).toHaveLength(transports.length);
+    await user.type(search, 'an 225{Enter}');
+    expect(count.textContent).toBe('1 / ' + fleet.length + ' aircraft');
+    expect(screen.getByRole('region').getAttribute('aria-current')).toBe('true');
+    await user.keyboard('{Escape}');
+    expect(search.value).toBe('');
+    expect(transport.getAttribute('aria-checked')).toBe('true');
+    expect(count.textContent).toBe(transports.length + ' / ' + fleet.length + ' aircraft');
+    await user.type(search, 'A350');
+    expect(screen.getByRole('heading', { name: 'No aircraft found' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Show all aircraft' }));
+    expect(document.activeElement).toBe(search);
+    expect(screen.getAllByRole('region')).toHaveLength(fleet.length);
+    expect(handle.setAircraft).not.toHaveBeenCalled();
+    expect(handle.getAircraftCover).not.toHaveBeenCalled();
+  });
+
+  it('finds airframes by model, registration, name and signature action', async () => {
+    const { user, search } = await openHangar();
+    for (const [query, name] of [
+      ['Ａ３５０１０００', 'Airbus A350-1000'],
+      ['N227 SR', 'Cirrus SR22T G7'],
+      ['C17', 'Boeing C-17 Globemaster III'],
+      ['空投', 'Boeing C-17 Globemaster III'],
+      ['Buran', 'Antonov An-225 Mriya'],
+      ['暴风雪号', 'Antonov An-225 Mriya'],
+      ['cccp82060', 'Antonov An-225 Mriya'],
+    ] as const) {
+      fireEvent.input(search, { target: { value: query } });
+      expect(screen.getByRole('region').getAttribute('aria-label')).toBe(name);
+    }
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('waits for a custom livery to enter view and cancels its cover when filtered out', async () => {
+    let notify: (visible: boolean) => void;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(onChange: (entries: { isIntersecting: boolean }[]) => void) {
+          notify = (isIntersecting) => onChange([{ isIntersecting }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const custom = { ...factoryFinish('c-17'), livery: 'glacier' } as const;
+    const { handle, search } = await openHangar((id) =>
+      id === 'c-17' ? custom : factoryFinish(id),
+    );
+    notify!(false);
+    expect(handle.getAircraftCover).not.toHaveBeenCalled();
+    notify!(true);
+    expect(handle.getAircraftCover).toHaveBeenCalledExactlyOnceWith(
+      'c-17',
+      expect.any(AbortSignal),
+    );
+    const [, signal] = handle.getAircraftCover.mock.calls[0]!;
+    expect(signal.aborted).toBe(false);
+    fireEvent.input(search, { target: { value: 'A350' } });
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('previews the cockpit separately and identifies the aircraft if switching fails', async () => {
+    const { user, handle } = await openHangar();
+    const card = within(screen.getByRole('region', { name: 'Boeing C-17 Globemaster III' }));
+    await user.click(card.getByRole('button', { name: 'Flight deck' }));
+    expect(card.getByRole('img').getAttribute('src')).toContain('cockpit.webp');
+    await user.click(card.getByRole('button', { name: 'Exterior' }));
+    expect(card.getByRole('img').getAttribute('src')).toContain('hangar.webp');
+    expect(handle.setAircraft).not.toHaveBeenCalled();
+    handle.setAircraft.mockRejectedValueOnce(new Error('offline'));
+    await user.click(card.getByRole('button', { name: 'Switch aircraft' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Boeing C-17 Globemaster III');
+    await user.click(card.getByRole('button', { name: 'Switch aircraft' }));
+    expect(handle.setAircraft).toHaveBeenLastCalledWith('c-17');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('keeps the chosen shortcut tab as the controller connects and disconnects', async () => {
     const user = userEvent.setup();
     let connected = false;

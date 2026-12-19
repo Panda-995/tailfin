@@ -30,6 +30,7 @@ import './hub.css';
 import './menu/menu.css';
 import './atlas/atlas.css';
 import './menu/panels.css';
+import './hangar/hangar.css';
 
 export function LoadingFlight() {
   const { t, format } = useUi();

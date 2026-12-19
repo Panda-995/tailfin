@@ -1,28 +1,17 @@
-.tf-split,
-.tf-hangar {
+.tf-split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--tf-gap);
   height: 100%;
   min-height: 0;
-}
-.tf-hangar {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-height: calc(min(19vw, 360px) + clamp(244px, 30vh, 308px));
-}
-.tf-split {
-  gap: 0;
   background: #091522b0;
   border-radius: 8px;
   overflow: hidden;
 }
-.tf-jet,
 .tf-photo-data {
   background: var(--tf-glass);
   border-radius: 7px;
 }
 .tf-panel,
-.tf-jet,
 .tf-photo-data {
   padding: var(--tf-inset);
   overflow: auto;
@@ -82,14 +71,11 @@
 .tf-panel > .tf-link {
   align-self: flex-start;
 }
-.tf-instruments,
-.tf-hangar-info dl {
+.tf-instruments {
   display: flex;
   justify-content: space-between;
   text-align: left;
   gap: 13px;
-}
-.tf-instruments {
   padding: 4px 0 clamp(13px, 2vh, 25px);
   border-bottom: 1px solid var(--tf-hair);
 }
@@ -501,21 +487,6 @@
   background: #ffce8510;
   color: var(--tf-glow);
 }
-.tf-current-aircraft {
-  color: var(--tf-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-}
-.tf-jet {
-  display: grid;
-  grid-template-rows: minmax(193px, 1fr) auto;
-  padding: 0;
-}
-.tf-hangar-view span,
-.tf-view-toggle,
 .tf-onair {
   position: absolute;
   top: 18px;
@@ -523,33 +494,6 @@
   text-shadow: 0 1px 5px #001222dd;
   font-weight: 550;
 }
-.tf-view-toggle {
-  right: 18px;
-  padding: 0 14px;
-  min-height: 38px;
-  border-radius: 5px;
-  background: #07141fb5;
-  gap: 7px;
-}
-.tf-hangar-view span {
-  left: var(--tf-inset);
-  padding-top: 8px;
-  font: 500 12px/1.4 var(--tf-mono);
-  letter-spacing: 0.09em;
-}
-.tf-hangar-view::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#03112273, transparent 36%);
-}
-.tf-hangar-view img {
-  object-position: 50% 53%;
-}
-.tf-hangar-info {
-  padding: var(--tf-inset);
-}
-.tf-hangar-info h2,
 .tf-now h2,
 .tf-photo-data h2 {
   font-size: clamp(26px, 2.75vw, 46px);
@@ -557,33 +501,6 @@
   line-height: 1.09;
   font-weight: 570;
   margin-top: 6px;
-}
-.tf-hangar-info h2 {
-  font-size: clamp(22px, 1.91vw, 34px);
-  text-wrap: balance;
-}
-.tf-hangar-info {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.tf-hangar-info dl {
-  margin: clamp(15px, 2.66vh, 44px) 0;
-}
-.tf-jet-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-}
-.tf-jet-actions button {
-  flex-shrink: 1;
-  padding: 0 clamp(10px, 0.91vw, 19px);
-  min-height: 44px;
-  white-space: normal;
-}
-.tf-jet-actions .tf-primary {
-  min-width: 39%;
 }
 .tf-now {
   height: clamp(158px, 27vh, 390px);
@@ -707,20 +624,6 @@
   display: flex;
   gap: 15px;
 }
-@media (min-width: 781px) and (max-width: 1120px) and (min-height: 561px) {
-  .tf-hangar {
-    grid-template-columns: 1fr;
-    height: auto;
-    max-height: none;
-  }
-  .tf-jet {
-    grid-template-columns: 42% 1fr;
-    grid-template-rows: auto;
-  }
-  .tf-hangar-info {
-    align-self: center;
-  }
-}
 @media (max-width: 1050px) {
   .tf-field {
     flex-wrap: wrap;
@@ -728,12 +631,6 @@
   }
   .tf-options {
     max-width: 100%;
-  }
-  .tf-hangar-info dt {
-    font-size: 11px;
-  }
-  .tf-hangar-info dl {
-    gap: 8px;
   }
   .tf-instruments {
     padding: 4px 0 13px;
@@ -744,7 +641,6 @@
 }
 @media (max-width: 780px), (max-height: 560px) {
   .tf-split,
-  .tf-hangar,
   .tf-album-detail {
     height: auto;
     max-height: none;
@@ -752,7 +648,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .tf-panel,
-  .tf-jet,
   .tf-photo-data {
     overflow: visible;
   }
@@ -765,13 +660,6 @@
   .tf-panel + .tf-panel {
     border-left: 0;
     border-top: 1px solid var(--tf-hair);
-  }
-  .tf-jet {
-    overflow: hidden;
-    grid-template-rows: auto auto;
-  }
-  .tf-hangar-view {
-    aspect-ratio: 1.8;
   }
   .tf-viewer {
     min-height: 228px;
@@ -787,9 +675,6 @@
   .tf-album-header kbd {
     display: none;
   }
-  .tf-hangar-info dd {
-    font-size: 14px;
-  }
   .tf-options button {
     padding: 7px 9px;
   }
@@ -803,9 +688,6 @@
   }
   .tf-panel .tf-toggle {
     padding: 1px 0;
-  }
-  .tf-hangar-info dl {
-    margin-block: 13px;
   }
   .tf-stations button {
     padding-block: 6px;

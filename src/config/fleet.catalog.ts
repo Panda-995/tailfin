@@ -25,6 +25,8 @@ export interface AircraftDefinition {
   readonly manufacturer: string;
   readonly model: string;
   readonly tag: string;
+  readonly aliases?: readonly string[];
+  readonly category: 'general' | 'airliner' | 'transport';
   readonly family: 'piston' | 'widebody' | 'transport' | null;
   readonly action: AircraftActionId | null;
   readonly span: number;
@@ -61,6 +63,8 @@ export const FLEET = {
     manufacturer: 'Cirrus',
     model: 'SR22T G7',
     tag: 'N227SR',
+    aliases: ['西锐', '西銳'],
+    category: 'general',
     family: 'piston',
     action: null,
     span: 11.67,
@@ -89,6 +93,8 @@ export const FLEET = {
     manufacturer: 'Airbus',
     model: 'A350-1000',
     tag: 'N350FX',
+    aliases: ['空客', '空中客车', '空中巴士'],
+    category: 'airliner',
     family: 'widebody',
     action: null,
     span: 64.75,
@@ -135,6 +141,8 @@ export const FLEET = {
     manufacturer: 'Boeing',
     model: 'C-17 Globemaster III',
     tag: '00171',
+    aliases: ['波音', '环球霸王', '環球霸王', '空投物资', '空投物資', '物资空投', '物資空投'],
+    category: 'transport',
     family: 'transport',
     action: 'airdrop',
     span: 51.8,
@@ -202,6 +210,23 @@ export const FLEET = {
     manufacturer: 'Antonov',
     model: 'An-225 Mriya',
     tag: 'CCCP-82060',
+    aliases: [
+      '安东诺夫',
+      '安東諾夫',
+      '安225',
+      'A225',
+      'Антонов',
+      '安托諾夫',
+      'Ан-225',
+      'Мрія',
+      '梦想',
+      '夢想',
+      'Buran',
+      '暴风雪号',
+      '暴風雪號',
+      'Буран',
+    ],
+    category: 'transport',
     family: 'transport',
     action: 'launch',
     span: 88.4,

@@ -1,0 +1,366 @@
+.tf-hangar {
+  --fleet-gap: clamp(14px, 1.2vw, 22px);
+  container: hangar / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tf-gap);
+  height: 100%;
+}
+.tf-hangar-tools {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.tf-hangar-tools .tf-options {
+  flex: none;
+  flex-wrap: wrap;
+  max-width: calc(100% - 390px);
+  background: #07132175;
+}
+.tf-hangar-tools .tf-options button {
+  padding: 0 clamp(15px, 1.55vw, 28px);
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.tf-hangar-tools .tf-options button[data-checked] {
+  color: var(--tf-accent);
+  background-color: #ffcc8824;
+}
+.tf-hangar-tools output {
+  color: var(--tf-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  margin-left: auto;
+}
+.tf-hangar-tools .tf-find {
+  width: clamp(265px, 26cqw, 370px);
+  min-width: 0;
+}
+.tf-hangar-tools form {
+  min-height: 42px;
+  padding-right: 5px;
+}
+.tf-hangar-tools .tf-plain {
+  width: 34px;
+  height: 34px;
+}
+.tf-hangar-tools input {
+  padding-block: 7px;
+}
+.tf-hangar .tf-results {
+  container: shelf / size;
+}
+.tf-hangar .tf-empty {
+  min-height: min(100%, 420px);
+}
+.tf-hangar .tf-empty .tf-link {
+  color: var(--tf-accent);
+  min-height: 42px;
+}
+.tf-hangar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(22%, 266px), 1fr));
+  gap: var(--fleet-gap);
+}
+.tf-jet {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 8px;
+  background: linear-gradient(120deg, #0c1b2a57, #06101da6), var(--tf-glass);
+  overflow: clip;
+  position: relative;
+}
+.tf-jet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid #d0e7ff24;
+  transition: border-color 0.18s var(--tf-ease);
+}
+.tf-jet:is(:hover, :focus-within)::after {
+  border-color: #cbe8ff5e;
+}
+.tf-jet[aria-current]::after {
+  border-color: var(--tf-accent);
+}
+.tf-hangar-view {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: clamp(40cqw, 75cqh - 147px, 56.25cqw);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px;
+  gap: 12px;
+}
+.tf-hangar-view::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#03112296, transparent 35%);
+}
+.tf-hangar-view:has(.tf-jet-mission)::before {
+  background: linear-gradient(#03112296, transparent 35%, transparent 68%, #040c1ac7);
+}
+.tf-hangar-view .tf-registration {
+  margin: 8px 0 0 4px;
+  font: 500 11px/1.4 var(--tf-mono);
+  letter-spacing: 0.085em;
+  text-shadow: 0 1px 5px #001222dd;
+}
+.tf-hangar-view .tf-view-toggle {
+  border: 6px solid transparent;
+  backdrop-filter: none;
+  margin: -6px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  background: #07141fb5 padding-box;
+  border-radius: 11px;
+  padding: 4px 10px;
+  min-height: 44px;
+  text-align: center;
+  white-space: normal;
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+}
+.tf-jet-mission {
+  position: absolute;
+  bottom: 12px;
+  left: 16px;
+  right: 16px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 4px #001222d9;
+}
+.tf-hangar-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: clamp(15px, min(6.35cqw, 4.05cqh), 28px);
+}
+.tf-hangar-info .tf-eyebrow {
+  letter-spacing: 0.096em;
+  font-size: clamp(10.5px, 3.5cqw, 12.5px);
+}
+.tf-hangar-info h2 {
+  font-size: clamp(19px, min(6.8cqw, 5.8cqh), 31px);
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+  font-weight: 600;
+  text-wrap: balance;
+  margin: 6px 0 clamp(16px, 4.65cqh, 34px);
+}
+.tf-hangar-info dl {
+  display: flex;
+  align-items: flex-end;
+  margin-top: auto;
+  justify-content: space-between;
+  gap: 9px;
+}
+.tf-hangar-info dt {
+  color: var(--tf-muted);
+  font-size: clamp(11px, 3.7cqw, 13px);
+  margin-bottom: 5px;
+  text-wrap: balance;
+}
+.tf-hangar-info dd {
+  font-size: clamp(13px, 4.65cqw, 18px);
+  font-weight: 560;
+}
+.tf-hangar-info dl > div:not(:last-child) dd {
+  white-space: nowrap;
+}
+.tf-jet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--tf-hair);
+  margin-top: clamp(16px, 4.75cqh, 32px);
+  padding-top: clamp(12px, 3.25cqh, 24px);
+}
+.tf-jet-actions button,
+.tf-current-aircraft {
+  min-height: 40px;
+  height: auto;
+  padding-block: 5px;
+  font-size: clamp(12px, 4.19cqw, 14px);
+  gap: 7px;
+  flex-shrink: 1;
+  white-space: normal;
+}
+.tf-jet-actions .tf-secondary {
+  padding-inline: clamp(8px, 3.7cqw, 18px);
+}
+.tf-jet-actions .tf-secondary:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--tf-accent);
+  color: #132135;
+}
+.tf-jet-actions .tf-link {
+  text-align: start;
+}
+.tf-current-aircraft {
+  display: flex;
+  align-items: center;
+  color: var(--tf-accent);
+  font-weight: 580;
+}
+@container shelf (height < 455px) and (width < 1120px) {
+  .tf-hangar-info {
+    padding-block: 14px;
+  }
+  .tf-hangar-info h2 {
+    margin-bottom: 14px;
+  }
+  .tf-jet-actions {
+    margin-top: 14px;
+    padding-top: 10px;
+  }
+}
+@container shelf (height < 335px) and (width < 565px) {
+  .tf-hangar-view {
+    max-height: 37cqw;
+  }
+  .tf-hangar-info {
+    padding-block: 10px;
+  }
+  .tf-hangar-info h2 {
+    margin-block: 4px 9px;
+  }
+  .tf-jet-actions {
+    margin-top: 9px;
+    padding-top: 6px;
+  }
+}
+@container hangar (width >= 565px) {
+  .tf-hangar-grid:has(> :nth-child(2):last-child) {
+    max-width: max(565px, 211cqh);
+    margin-inline: auto;
+  }
+}
+@container hangar (width >= 786px) {
+  .tf-jet:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .tf-jet:only-child .tf-hangar-view {
+    max-height: none;
+    height: clamp(24cqw, 100cqh - 1px, 34cqw);
+    padding: clamp(14px, 1.6cqw, 26px);
+    min-height: 100%;
+  }
+  .tf-jet:only-child .tf-registration {
+    font-size: 13px;
+  }
+  .tf-jet:only-child .tf-view-toggle {
+    font-size: 14px;
+    padding-inline: 15px;
+    height: 52px;
+  }
+  .tf-jet:only-child .tf-jet-mission {
+    inset: auto 26px 22px;
+    font-size: 16px;
+  }
+  .tf-jet:only-child .tf-hangar-info {
+    padding: clamp(20px, 3.1cqw, 50px);
+    justify-content: center;
+  }
+  .tf-jet:only-child .tf-hangar-info h2 {
+    font-size: clamp(23px, 2.83cqw, 43px);
+    margin-top: 12px;
+  }
+  .tf-jet:only-child .tf-hangar-info dl {
+    margin-top: 0;
+  }
+  .tf-jet:only-child .tf-hangar-info dd {
+    font-size: clamp(14px, 1.52cqw, 20px);
+  }
+  .tf-jet:only-child .tf-jet-actions {
+    margin-top: clamp(20px, 3.7cqw, 48px);
+    padding-top: clamp(13px, 2cqw, 30px);
+  }
+  .tf-jet:only-child .tf-jet-actions button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .tf-jet:only-child .tf-jet-actions .tf-secondary {
+    padding-inline: 16px;
+  }
+}
+@container (width < 1120px) {
+  .tf-hangar-grid {
+    grid-template-columns: repeat(auto-fit, minmax(max(40%, 264px), 1fr));
+  }
+}
+@container (width < 864px) {
+  .tf-hangar-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 14px;
+  }
+  .tf-hangar-tools .tf-find {
+    grid-area: 1 / 1;
+    width: 100%;
+  }
+  .tf-hangar-tools .tf-options {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: start;
+    max-width: 100%;
+  }
+  .tf-hangar-tools .tf-options button {
+    padding: 5px 12px;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    font-size: 13px;
+  }
+}
+@container (width < 565px) {
+  .tf-hangar-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tf-hangar-tools .tf-options {
+    width: 100%;
+  }
+  .tf-hangar-tools .tf-options button {
+    flex: 1 0 auto;
+    max-width: 100%;
+    padding-inline: clamp(3px, 5cqw - 11.5px, 8px);
+    font-size: clamp(12px, 3.7cqw, 13px);
+  }
+  .tf-hangar-tools .tf-find input {
+    font-size: 16px;
+  }
+}
+@container (width < 307px) {
+  .tf-hangar-tools .tf-find input::placeholder {
+    color: transparent;
+  }
+  .tf-hangar-tools .tf-find input:placeholder-shown + .tf-hint {
+    display: block;
+    position: absolute;
+    inset-inline: 43px 6px;
+    pointer-events: none;
+    font-size: 14px;
+    color: var(--tf-muted);
+    line-height: 1.15;
+  }
+}
+@media (max-height: 520px) {
+  .tf-hangar {
+    height: auto;
+  }
+  .tf-hangar .tf-results {
+    container: none;
+    overflow: visible;
+  }
+}
