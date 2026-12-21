@@ -89,7 +89,7 @@ jobs:
         run: |
           sha256sum --strict --check checksums.txt
           tag="$GITHUB_REF_NAME"
-          current="$(gh api "repos/$GH_REPO/commits/tags/$tag" --jq .sha)"
+          current="$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)"
           test "$current" = "$RELEASE_COMMIT"
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/releases"
           if grep -Fxq "$tag" "$RUNNER_TEMP/releases"; then
