@@ -4,7 +4,7 @@
 
 Install Chrome or Edge in its usual location. You need WebGPU, hardware acceleration and an internet connection for maps. The game and launcher are bundled. You don’t need Git, Node.js or Go.
 
-[Download Tailfin](https://felixpy.github.io/tailfin/#download). If your browser can identify the right build, the main button downloads it directly. You can also pick a file under [System requirements](https://felixpy.github.io/tailfin/#installers).
+[Download Tailfin](https://tailfin.felixpy.com/#download). If your browser can identify the right build, the main button downloads it directly. You can also pick a file under [System requirements](https://tailfin.felixpy.com/#installers).
 
 - **Windows x64** — Save `Tailfin-Windows-x64.exe` where you want to keep it. Double-click to play.
 - **Mac** — Choose `Tailfin-macOS-arm64.dmg` for Apple silicon or `Tailfin-macOS-x64.dmg` for Intel. Open the DMG, drag Tailfin into Applications and launch it there.

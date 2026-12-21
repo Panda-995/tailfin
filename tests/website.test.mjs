@@ -11,7 +11,7 @@ import { flightCode } from '../src/navigation/flight-code';
 import { parseFlyby } from '../src/navigation/flyby-link';
 
 const template = readFileSync('website/index.html', 'utf8');
-const base = 'https://felixpy.github.io/tailfin/';
+const base = 'https://tailfin.felixpy.com/';
 const releases = 'https://github.com/felixpy/tailfin/releases/';
 
 function website(manifest, changelog, local) {
@@ -73,7 +73,8 @@ it('keeps initial resources local and every gallery flight importable with the i
     const parsed = parseFlyby(photo.dataset.flight);
     expect(parsed?.kind, photo.dataset.place).toBe('view');
     expect(flightCode(parsed)).toBe(photo.dataset.flight);
-    expect(photo.href).toMatch(/^https:\/\/felixpy\.github\.io\/tailfin\/photos\/[a-z-]+\.webp$/);
+    expect(photo.href).toBe(new URL(photo.pathname, base).href);
+    expect(photo.pathname).toMatch(/^\/photos\/[a-z-]+\.webp$/);
     expect(statSync('website/' + photo.getAttribute('href')).size).toBeGreaterThan(0);
     expect(
       statSync('website/' + photo.querySelector('img').getAttribute('src')).size,

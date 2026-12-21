@@ -20,7 +20,7 @@
   <a href="README.zh-CN.md">🇨🇳&nbsp; 简体中文</a>
 </p>
 
-**Tailfin is a WebGPU flight simulator for the browser.** Follow a ridge in the Swiss Alps, circle a hot spring in Yellowstone or watch Manhattan light up at dusk. Explore 322 destinations, change the weather and take photographs from seven camera views.
+**Tailfin is an open-source flight simulator built with Three.js and WebGPU. It runs locally in your browser.** Follow a ridge in the Swiss Alps, circle a hot spring in Yellowstone or watch Manhattan light up at dusk. Explore 322 destinations, change the weather and take photographs from seven camera views.
 
 Tailfin is built for sightseeing and aerial photography, with assisted controls that make it easy to get started. It isn't suitable for flight training.
 
@@ -28,7 +28,7 @@ Tailfin is built for sightseeing and aerial photography, with assisted controls 
 
 ### Desktop
 
-[Download Tailfin](https://felixpy.github.io/tailfin/#download) for Windows x64 or macOS (Apple silicon or Intel). The launcher opens the game in Chrome or Edge with WebGPU. You need internet access for maps. No Git or Node.js required.
+[Download Tailfin](https://tailfin.felixpy.com/#download) for Windows x64 or macOS (Apple silicon or Intel). The launcher opens the game in Chrome or Edge with WebGPU. You need internet access for maps. No Git or Node.js required.
 
 Windows builds are unsigned and Mac builds lack notarization. See [installation and updates](docs/releases.md#installation) for verification, system prompts and release notes.
 

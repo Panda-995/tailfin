@@ -18,7 +18,7 @@ function openSite({
   reducedMotion = false,
 } = {}) {
   const { window } = new JSDOM(html, {
-    url: 'https://felixpy.github.io/tailfin/',
+    url: 'https://tailfin.felixpy.com/',
     runScripts: 'outside-only',
     pretendToBeVisual: true,
   });

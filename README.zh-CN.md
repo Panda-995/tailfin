@@ -20,7 +20,7 @@
   <strong>🇨🇳&nbsp; 简体中文</strong>
 </p>
 
-**Tailfin（尾翼）是一款在浏览器中运行的 WebGPU 飞行模拟器。** 从瑞士雪山上空出发，沿挪威海岸飞行，或在黄昏看曼哈顿的街灯逐一亮起。你可以探索 322 个目的地，改变天气，从七个机位拍下沿途风景。
+**Tailfin（尾翼）是一款用 Three.js 和 WebGPU 构建的开源飞行模拟器，在本机浏览器中运行。** 从瑞士雪山上空出发，沿挪威海岸飞行，或在黄昏看曼哈顿的街灯逐一亮起。你可以探索 322 个目的地，改变天气，从七个机位拍下沿途风景。
 
 Tailfin 专注于空中观光和飞行摄影，通过辅助操控让新手也能轻松上手。它不适用于真实飞行训练。
 
@@ -28,7 +28,7 @@ Tailfin 专注于空中观光和飞行摄影，通过辅助操控让新手也能
 
 ### 桌面版
 
-[下载 Tailfin](https://felixpy.github.io/tailfin/#download)，选择 Windows x64 或 macOS（Apple 芯片或 Intel）。启动器会用支持 WebGPU 的 Chrome 或 Edge 打开游戏。地图需要联网加载，无需安装 Git 或 Node.js。
+[下载 Tailfin](https://tailfin.felixpy.com/#download)，选择 Windows x64 或 macOS（Apple 芯片或 Intel）。启动器会用支持 WebGPU 的 Chrome 或 Edge 打开游戏。地图需要联网加载，无需安装 Git 或 Node.js。
 
 Windows 版本未签名，Mac 版本未经公证。文件校验、系统提示和版本说明见[安装与更新](docs/releases.md#installation)。
 

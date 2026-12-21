@@ -6,12 +6,12 @@
   "packageManager": "pnpm@12.21.0",
   "license": "MIT",
   "author": "Felix Yang <https://github.com/felixpy>",
-  "homepage": "https://github.com/felixpy/tailfin",
+  "homepage": "https://tailfin.felixpy.com/",
   "repository": {
     "type": "git",
     "url": "https://github.com/felixpy/tailfin.git"
   },
-  "description": "A WebGPU flight simulator for the browser. Explore Earth, change the weather, and share your favorite flights.",
+  "description": "An open-source flight simulator that runs locally in your browser using Three.js and WebGPU. Fly anywhere on Earth and share aerial photos.",
   "engines": {
     "node": ">=22"
   },
