@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { FlightShortcuts } from './FlightShortcuts';
 import { ArrowUpRight, Check, Keyboard, RotateCcw } from 'lucide-react';
 import { cameraLabel } from '@/config/camera-profiles';
-import { FLEET, supportsCamera } from '@/config/fleet.catalog';
+import { FLEET, vehicleSpec, supportsCamera, supportsActionCamera } from '@/config/fleet.catalog';
 import { CAMERA_SHOTS } from '@/config/constants';
 import {
   SOLAR_MAX_DEG,
@@ -36,7 +36,10 @@ export function FlightOptions({
   handle: h,
   close,
 }: OptionProps & { close: () => void }) {
-  const { t, format } = useUi();
+  const { t, format, locale } = useUi();
+  const vehicle = vehicleSpec(p.aircraft);
+  const primary = vehicle?.primary;
+  const verb = primary?.label[locale] ?? primary?.label.en ?? '';
   const status = FLEET[p.aircraft].action ? h.getAircraftAction() : null;
   const action = status?.command ?? FLEET[p.aircraft].action;
   const actionBusy = status?.busy;
@@ -82,7 +85,9 @@ export function FlightOptions({
         />
         {showKeys && (
           <FlightShortcuts
-            retractable={gear !== null}
+            canWave={h.canWave()}
+            retractable={vehicle ? null : gear !== null}
+            primary={verb}
             action={action}
             shots={shots}
             getGamepadConnected={h.getGamepadConnected}
@@ -149,15 +154,17 @@ export function FlightOptions({
           </p>
         )}
         <div className="tf-surfaces">
-          <div className="tf-field">
-            <span>{t('flight.flaps')}</span>
-            <Options
-              label={t('flight.flaps')}
-              options={flaps}
-              value={p.flaps}
-              onChange={h.setFlaps}
-            />
-          </div>
+          {!vehicle && (
+            <div className="tf-field">
+              <span>{t('flight.flaps')}</span>
+              <Options
+                label={t('flight.flaps')}
+                options={flaps}
+                value={p.flaps}
+                onChange={h.setFlaps}
+              />
+            </div>
+          )}
           {gear && (
             <Toggle
               label={t('keys.gear')}
@@ -180,7 +187,11 @@ export function FlightOptions({
                 if (h.triggerAircraftAction()) close();
               }}
             >
-              {t(actionBusy ? `action.${action}Busy` : `action.${action}`)}
+              {action === 'primary'
+                ? actionBusy
+                  ? (primary?.active[locale] ?? primary?.active.en)
+                  : verb
+                : t(actionBusy ? `action.${action}Busy` : `action.${action}`)}
               {!actionBusy && (
                 <kbd>
                   {h.getGamepadConnected()
@@ -229,7 +240,7 @@ export function FlightOptions({
             );
           })}
         </RadioGroup>
-        {action && (
+        {supportsActionCamera(p.aircraft) && (
           <Toggle
             label={t('action.camera')}
             checked={p.actionCamera}

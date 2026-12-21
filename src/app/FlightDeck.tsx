@@ -3,7 +3,9 @@ import { type ThreeWebGPUContext, ThreeWebGPUViewport } from '@engine/three/Thre
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
 import { findLandmarkById, resolveInitialLocationMeta } from '@/navigation';
+import type { RiderId } from '@/config/fleet.catalog';
 import type { TimedCourse } from '@/gameplay/timed-course';
+import { restoreView } from '@/navigation/flight-frame';
 import { applyFlyby, sharedFlyby } from '@/navigation/flyby-link';
 import { overflight } from '@/navigation/overflight';
 import { createFlight } from './create-flight';
@@ -93,13 +95,20 @@ export default function FlightDeck() {
       flyToRandomLandmark: () => handleRef.current?.flyToRandomLandmark(),
       setTargetAltitude: (meters: number) => handleRef.current?.setTargetAltitude(meters),
       triggerAircraftAction: () => handleRef.current?.triggerAircraftAction(),
+      wave: () => handleRef.current?.wave(),
       getAircraftAction: () => handleRef.current?.getAircraftAction(),
       setActionCamera: (enabled: boolean) => handleRef.current?.setActionCamera(enabled),
       getGearState: () => handleRef.current?.getGearState(),
       toggleGear: () => handleRef.current?.toggleGear(),
       getAltitudeState: () => handleRef.current?.getAltitudeState(),
       getTelemetry: () => handleRef.current?.getTelemetry(),
+      getView: () => handleRef.current?.getView(),
       setAircraft: (id: AircraftId) => handleRef.current?.setAircraft(id),
+      getLivery: (id: AircraftId) => handleRef.current?.getLivery(id),
+      setLivery: (id: AircraftId, livery: string) => handleRef.current?.setLivery(id, livery),
+      getRider: (id: AircraftId) => handleRef.current?.getRider(id),
+      setRider: (id: AircraftId, rider: RiderId | null) =>
+        handleRef.current?.setRider(id, rider, { persist: false }),
       setQuality: (mode: QualityMode) => handleRef.current?.setQuality(mode),
       getQuality: () => handleRef.current?.getQuality(),
       setReducedFlashes: (enabled: boolean) => handleRef.current?.setReducedFlashes(enabled),
@@ -122,6 +131,8 @@ export default function FlightDeck() {
         onCockpitToast: notify,
         onNavigationState: setNav,
         initialQuality: preferences.quality.read(),
+        ...(shared?.kind === 'view' &&
+          shared.frame.rider !== undefined && { initialRider: shared.frame.rider }),
         onQuality: setQuality,
         onRadioState: setRadio,
       });
@@ -135,7 +146,8 @@ export default function FlightDeck() {
           notify({ type: 'flyby', reason: 'failed' });
         } else if (shared) {
           try {
-            await applyFlyby(handle, shared);
+            if (shared.kind === 'view') restoreView(handle, shared.frame);
+            else await applyFlyby(handle, shared);
           } catch {
             if (!ctx.disposables.isDisposed) notify({ type: 'flyby', reason: 'failed' });
           }

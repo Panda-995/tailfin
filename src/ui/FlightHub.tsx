@@ -185,7 +185,9 @@ export function FlightHub(props: HubProps) {
     if (next) setPage(next);
     chrome?.setControlsOpen(true);
   }
-  const note = toast && <FlightToast event={toast} />;
+  const note = toast && (open || !nav.isNavigating || toast.type !== 'navigation') && (
+    <FlightToast event={toast} />
+  );
   return (
     <div className="tf-ui">
       {!open && (

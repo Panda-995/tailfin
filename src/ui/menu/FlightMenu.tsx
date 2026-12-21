@@ -75,7 +75,12 @@ export function FlightMenu({
   const { viewportControls } = useFlightContext();
   const [sharing, setSharing] = useState<{ frame: FlightFrame; initial?: string }>();
   const currentFrame = () => ({
-    ...describeFrame(params, handle.getTelemetry()),
+    ...describeFrame(
+      params,
+      handle.getTelemetry(),
+      handle.getRider(params.aircraft),
+      handle.getLivery(params.aircraft),
+    ),
     view: handle.getView(),
   });
   const [storage, setStorage] = useState(false);

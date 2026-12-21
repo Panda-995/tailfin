@@ -16,7 +16,9 @@ function watchGamepads(notify: () => void) {
 }
 
 interface ShortcutProps {
-  retractable: boolean;
+  retractable: boolean | null;
+  canWave: boolean;
+  primary?: string;
   action?: AircraftCommand | null;
   shots: readonly { id: number }[];
   getGamepadConnected: () => boolean;
@@ -25,6 +27,8 @@ interface ShortcutProps {
 
 export function FlightShortcuts({
   retractable,
+  canWave,
+  primary,
   action,
   shots,
   getGamepadConnected,
@@ -33,7 +37,7 @@ export function FlightShortcuts({
   const { t } = useUi();
   const connected = useSyncExternalStore(watchGamepads, getGamepadConnected);
   const keyboard = [
-    ...flightShortcuts(retractable, action),
+    ...flightShortcuts(retractable, action, canWave),
     [t('keys.drag'), 'keys.look'],
     [t('keys.scroll'), 'keys.zoom'],
     [shots.map(({ id }) => id).join(' '), 'keys.views'],
@@ -45,7 +49,13 @@ export function FlightShortcuts({
       <dl className="tf-keys">
         {rows.map(([key, label]) => (
           <div key={label}>
-            <dt>{t(label)}</dt>
+            <dt>
+              {label === 'action.primary'
+                ? primary
+                : label === 'keys.throttle' && retractable === null
+                  ? t('riding.speed')
+                  : t(label)}
+            </dt>
             <dd>
               <kbd>{key}</kbd>
             </dd>

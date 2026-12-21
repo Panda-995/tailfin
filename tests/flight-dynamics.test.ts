@@ -221,6 +221,18 @@ describe('flight dynamics and presentation', () => {
     expect(flight.getTelemetry().tourWaypointIndex).toBe(0);
   });
 
+  it('holds the selected chase framing while flying until 1 is explicitly pressed, even paused', () => {
+    let paused = false;
+    const { flight, key, step } = simulator({ initialAircraft: 'vesper', isPaused: () => paused });
+    const view = { yaw: 0.63, pitch: -1.6, zoom: 0.24, pan: { x: -0.22, y: 0.04 } };
+    flight.teleportToGlobalSpawn({ ...fjord, view });
+    for (let i = 0; i < 40; i++) step();
+    expect(flight.getView()).toEqual(view);
+    paused = true;
+    key('Digit1');
+    step(0);
+    expect(flight.getView()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
+  });
   it('keeps the same point in the viewfinder after an origin shift', () => {
     const { flight, step } = simulator();
     const view = {

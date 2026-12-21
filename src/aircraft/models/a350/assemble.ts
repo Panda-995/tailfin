@@ -1,3 +1,4 @@
+import { cockpitSeat } from '../../cockpit-seat';
 import * as THREE from 'three/webgpu';
 import { deckCoating, instrumentCarrier } from '@/avionics/deck-panels';
 import { createAirbusDisplays } from '@/avionics/widebody-displays';
@@ -92,5 +93,11 @@ export async function assemble({
     }
   };
 
-  return { root, exterior: body, rig: airlinerRig(card.model, card.tag), update };
+  return {
+    root,
+    seat: cockpitSeat(root, 'airbus'),
+    exterior: body,
+    rig: airlinerRig(card.model, card.tag),
+    update,
+  };
 }

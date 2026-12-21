@@ -26,7 +26,7 @@ export class LongitudinalControl {
   mode: FlightModel['verticalMode'] = 'altitude';
 
   reset(
-    pose: Readonly<MotionPose>,
+    pose: Readonly<Pick<MotionPose, 'vy' | 'pitchRad'>>,
     speedMps: number,
     mode: FlightModel['verticalMode'] = 'altitude',
   ) {
@@ -35,14 +35,14 @@ export class LongitudinalControl {
     else this.mode = 'altitude';
   }
 
-  private takePitch(pose: Readonly<MotionPose>, speedMps: number) {
+  private takePitch(pose: Readonly<Pick<MotionPose, 'vy' | 'pitchRad'>>, speedMps: number) {
     // Assisted climbs compress the displayed angle. Carry the excess vertical
     // velocity through the handover without pitching the nose to the path angle.
     this.transferMps = pose.vy - speedMps * Math.tan(pose.pitchRad);
     this.mode = 'pitch';
   }
 
-  step(pose: MotionPose, input: LongitudinalStep): number {
+  step(pose: Pick<MotionPose, 'vy' | 'pitchRad' | 'y'>, input: LongitudinalStep): number {
     const { dt, pitchAxis, level, speedMps, targetAltitudeM, heaveM } = input;
     if (dt <= 0) return 0;
     if (this.mode === 'altitude' && (pitchAxis !== 0 || level)) this.takePitch(pose, speedMps);

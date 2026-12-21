@@ -171,6 +171,19 @@ describe('Portable Flyby', () => {
       }
     }
   });
+  it('round trips an underside close-up, and rejects partial or out-of-mode pan data', () => {
+    const view = { yaw: -1.2, pitch: -1.76, zoom: 0.18, pan: { x: 0.158, y: -0.05 } };
+    const encoded = frameCode({ ...frame, shotId: 1, view });
+    expect(readFrame(encoded).view).toEqual(view);
+    for (const invalid of [
+      encoded.replace(';panY=-0.05', ''),
+      encoded.replace('panX=0.158', 'panX=5'),
+      encoded.replace('shot=1', 'shot=4'),
+      frameCode({ ...frame, shotId: 4, view: { yaw: 0, pitch: 0, zoom: 1 } }) + ';panX=0;panY=0',
+      frameCode({ ...frame, shotId: 4, view: { yaw: 0, pitch: 0, zoom: 0.18 } }),
+    ])
+      expect(decodeFlightCode(invalid)).toBeUndefined();
+  });
   it('rounds bearings across north and keeps the bounded altitude for earlier v1 readers', () => {
     const token = frameCode({ ...frame, headingDeg: 359.999, sunAzimuth: -0.02, altM: 13500 });
     expect(readFrame(token).altM).toBe(13500);
@@ -429,6 +442,8 @@ describe('Portable Flyby', () => {
 function simulator() {
   return {
     getMetrics: () => ({ aircraft: 'sr22t' as const }),
+    setLivery: vi.fn<RevisitControls['setLivery']>(),
+    setRider: vi.fn<RevisitControls['setRider']>().mockResolvedValue(true),
     setAircraft: vi.fn<RevisitControls['setAircraft']>().mockResolvedValue(undefined),
     setShot: vi.fn<RevisitControls['setShot']>(),
     teleportToLocation: vi.fn<RevisitControls['teleportToLocation']>(),
@@ -438,6 +453,71 @@ function simulator() {
   };
 }
 describe('Applying a shared view', () => {
+  it('restores the A350 film palette and robot at the pilot station', async () => {
+    const link = flightCode({
+      kind: 'view',
+      frame: { ...frame, aircraft: 'a350-1000', rider: 'robot', livery: 'bourget', shotId: 2 },
+    });
+    const decoded = decodeFlightCode(link)!;
+    expect(decoded).toMatchObject({
+      frame: { aircraft: 'a350-1000', rider: 'robot', livery: 'bourget', shotId: 2 },
+    });
+    const h = { ...simulator(), getMetrics: () => ({ aircraft: 'a350-1000' as const }) };
+    await applyFlyby(h, decoded);
+    expect(h.setRider).toHaveBeenCalledExactlyOnceWith('a350-1000', 'robot', { persist: false });
+    expect(h.setLivery).toHaveBeenCalledExactlyOnceWith('a350-1000', 'bourget');
+    expect(decodeFlightCode(link.replace('aircraft=a350-1000', 'aircraft=sr22t'))).toBeUndefined();
+  });
+
+  it('restores a livery together with the crew and rejects incompatible combinations', async () => {
+    const shared = flightCode({
+      kind: 'view',
+      frame: { ...frame, aircraft: 'vesper', rider: 'astronaut', livery: 'rime' },
+    });
+    const h = { ...simulator(), getMetrics: () => ({ aircraft: 'vesper' as const }) };
+    await applyFlyby(h, decodeFlightCode(shared)!);
+    expect(h.setRider).toHaveBeenCalledExactlyOnceWith('vesper', 'astronaut', { persist: false });
+    expect(h.setLivery).toHaveBeenCalledExactlyOnceWith('vesper', 'rime');
+    for (const other of ['glacier', 'constructor', 'missing', '../cinder', '']) {
+      expect(decodeFlightCode(shared.replace('livery=rime', 'livery=' + other))).toBeUndefined();
+    }
+    const plane = flightCode({
+      kind: 'view',
+      frame: { ...frame, aircraft: 'sr22t', livery: 'glacier' },
+    });
+    expect(decodeFlightCode(plane)).toMatchObject({
+      frame: { aircraft: 'sr22t', livery: 'glacier' },
+    });
+    expect(decodeFlightCode(plane + ';rider=astronaut')).toBeUndefined();
+    for (const rider of ['pilot', 'robot', null]) {
+      expect(decodeFlightCode(plane + ';rider=' + (rider ?? '-'))).toMatchObject({
+        frame: { rider },
+      });
+    }
+  });
+  it.each(['pilot', 'robot', null] as const)(
+    'restores a matching rider (%s) without saving over hangar preferences',
+    async (rider) => {
+      const shareText = flightCode({
+        kind: 'view',
+        frame: { ...frame, aircraft: 'vesper', rider },
+      });
+      const sharedView = decodeFlightCode(shareText)!;
+      expect(sharedView).toMatchObject({ kind: 'view', frame: { aircraft: 'vesper', rider } });
+      const h = { ...simulator(), getMetrics: () => ({ aircraft: 'vesper' as const }) };
+      await applyFlyby(h, sharedView);
+      expect(h.setRider).toHaveBeenCalledExactlyOnceWith('vesper', rider, { persist: false });
+      expect(h.setAircraft).not.toHaveBeenCalled();
+      h.setRider.mockResolvedValueOnce(false);
+      await expect(applyFlyby(h, sharedView)).rejects.toThrow('superseded');
+      expect(h.teleportToLocation).toHaveBeenCalledOnce();
+      expect(
+        decodeFlightCode(shareText.replace('aircraft=vesper', 'aircraft=a350-1000')),
+      ).toMatchObject({ frame: { aircraft: 'a350-1000', rider } });
+      expect(decodeFlightCode(shareText.replace(/rider=[^;]+/, 'rider=unknown'))).toBeUndefined();
+      expect(decodeFlightCode(shareText.replace(/;rider=[^;]+/, ''))).toBeDefined();
+    },
+  );
   it.each([
     [4000, -1],
     [12000, 1],

@@ -23,7 +23,10 @@ function describe(event: FlightNotice, { t, format }: ReturnType<typeof useUi>) 
       return {
         tag: 'D→ NAV',
         label: format.place(event.id, event.name),
-        detail: formatLatLon(event.lat, event.lon, 2) + ' · ' + meters(event.altitude),
+        detail:
+          event.name === formatLatLon(event.lat, event.lon, 5)
+            ? meters(event.altitude)
+            : formatLatLon(event.lat, event.lon, 2) + ' · ' + meters(event.altitude),
       };
     case 'altitude':
       return {

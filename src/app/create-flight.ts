@@ -7,7 +7,7 @@ import { createAtmosphereClouds } from '@/atmosphere/atmosphere-system';
 import { createFlightAudio } from '@/audio/flight-audio';
 import { registerFlightShortcuts } from '@/aircraft/cockpit-interactions';
 import { resolveCamera } from '@/config/camera-profiles';
-import { FLEET } from '@/config/fleet.catalog';
+import { FLEET, supportsActionCamera } from '@/config/fleet.catalog';
 import { createFlightCapture, createFlightShutter } from '@/capture/flight-shutter';
 import { createFlightQuality } from '@engine/core/flight-quality';
 import { createFleet } from '@/aircraft/fleet';
@@ -78,6 +78,7 @@ export async function createFlight(
   });
 
   const fleet = createFleet({
+    initialRider: callbacks?.initialRider,
     disposables,
     renderer,
     params,
@@ -132,7 +133,8 @@ export async function createFlight(
 
   function triggerAircraftAction() {
     if (disposables.isDisposed || session.controlled !== aircraft) return false;
-    return fleet.action?.trigger(params.actionCamera && params.autopilot) ?? false;
+    const follow = params.actionCamera && params.autopilot && supportsActionCamera(params.aircraft);
+    return fleet.action?.trigger(follow) ?? false;
   }
   function releaseView() {
     if (!fleet.action?.following) return;
@@ -152,6 +154,7 @@ export async function createFlight(
     {
       domElement: canvas,
       onAircraftAction: triggerAircraftAction,
+      onWave: fleet.wave,
       getActionClimbM: () => fleet.action?.climbM ?? 0,
       onSelectView: releaseView,
       onActionDrag: (dx, dy) => inspectAction((a) => a.orbit(dx, dy)),
@@ -290,6 +293,11 @@ export async function createFlight(
       if (cut || following !== action.following) atmosphere.resetTemporalHistory?.();
     }
     const cameraMode = action?.following ? 'chase' : params.cameraMode;
+    const lens =
+      subjectAircraft && cameraMode === 'wing' ? FLEET[subjectAircraft].camera.wing : null;
+    renderPipeline.setAperture(
+      action?.following ? action.fStop : lens?.kind === 'portrait' ? lens.fStop : undefined,
+    );
     atmosphere.update({
       aircraft: subjectAircraft,
       dt,
@@ -382,7 +390,7 @@ export async function createFlight(
             .normalize()
             .dot(nose.set(0, 0, -1).applyQuaternion(flightDynamics.aircraftQuaternion)),
       params.flaps,
-      subjectAircraft ? action?.sound : undefined,
+      subjectAircraft ? fleet.sound : undefined,
     );
 
     telemetryNotifyAccum += dt;
@@ -498,6 +506,8 @@ export async function createFlight(
       director.setCockpitLook(yaw, pitch);
     },
     triggerAircraftAction,
+    canWave: fleet.canWave,
+    wave: fleet.wave,
     getAircraftAction: () => fleet.action?.status() ?? null,
     setActionCamera(enabled) {
       params.actionCamera = enabled;
@@ -508,10 +518,7 @@ export async function createFlight(
     startCourse: (course) => session.start(createTimedCourse(course, session.point)),
     endActivity: () => session.endActivity(),
     getActivity: () => session.status,
-    getFinish: fleet.getFinish,
-    applyFinish: fleet.applyFinish,
-    inspectAircraft: fleet.inspectAircraft,
-    getAircraftCover: fleet.getAircraftCover,
+    ...fleet.hangar,
     setReducedFlashes,
     setEffectsVolume,
     setQuality: quality.select,

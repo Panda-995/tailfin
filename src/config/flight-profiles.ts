@@ -1,3 +1,5 @@
+import type { MotionDriver } from './vehicle-motion';
+
 interface SpeedEnvelope {
   readonly minimumKt: number;
   readonly cruiseKt: number;
@@ -52,7 +54,13 @@ export interface FixedWingProfile extends SpeedEnvelope {
   };
 }
 
-export type FlightProfile = FixedWingProfile;
+export interface VehicleMotion extends SpeedEnvelope {
+  readonly model: 'custom';
+  readonly turbulence: number;
+  create(): MotionDriver;
+}
+
+export type FlightProfile = FixedWingProfile | VehicleMotion;
 
 export const LIGHT_CRUISE = {
   model: 'fixed-wing',

@@ -5,6 +5,7 @@ export const FLIGHT_KEYS = {
   down: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
+  shift: ['ShiftLeft', 'ShiftRight'],
   yawLeft: 'KeyQ',
   yawRight: 'KeyE',
   increase: 'Equal',
@@ -14,6 +15,7 @@ export const FLIGHT_KEYS = {
   flaps: 'KeyX',
   gear: 'KeyG',
   aircraftAction: 'KeyV',
+  wave: 'KeyJ',
 } as const;
 
 export const APP_KEYS = {
@@ -61,7 +63,8 @@ function paired(first: readonly [string, string], second: readonly [string, stri
   return `${keycap(first[0])} ${keycap(second[0])} / ${keycap(first[1])} ${keycap(second[1])}`;
 }
 
-function systems(retractable: boolean, gear: string, flaps: string) {
+function systems(retractable: boolean | null, gear: string, flaps: string) {
+  if (retractable === null) return [];
   return retractable
     ? ([
         [gear, 'keys.gear'],
@@ -74,10 +77,15 @@ function actionShortcut(action: AircraftCommand | null, key: string) {
   return action ? ([[key, `action.${action}`]] as const) : [];
 }
 
-export function flightShortcuts(retractable: boolean, action: AircraftCommand | null = null) {
+export function flightShortcuts(
+  retractable: boolean | null,
+  action: AircraftCommand | null = null,
+  canWave = false,
+) {
   const k = FLIGHT_KEYS;
   return [
     [paired(k.up, k.down), 'keys.pitch'],
+    [`⇧ ${keycap(k.up[0])} / ⇧ ${keycap(k.down[0])}`, 'keys.rapidPitch'],
     [paired(k.left, k.right), 'keys.bank'],
     [`${keycap(k.yawLeft)} ${keycap(k.yawRight)}`, 'keys.rudder'],
     [`${keycap(k.increase)} ${keycap(k.decrease)}`, 'keys.throttle'],
@@ -85,10 +93,14 @@ export function flightShortcuts(retractable: boolean, action: AircraftCommand | 
     [keycap(k.autopilot), 'flight.auto'],
     ...systems(retractable, keycap(k.gear), keycap(k.flaps)),
     ...actionShortcut(action, keycap(k.aircraftAction)),
+    ...(canWave ? ([[keycap(k.wave), 'riding.wave']] as const) : []),
   ] as const;
 }
 
-export function gamepadShortcuts(retractable: boolean, action: AircraftCommand | null = null) {
+export function gamepadShortcuts(
+  retractable: boolean | null,
+  action: AircraftCommand | null = null,
+) {
   const p = STANDARD_PAD;
   return [
     [`${p.flight.name} ↓ ↑`, 'keys.pitch'],

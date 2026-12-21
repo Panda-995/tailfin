@@ -1,7 +1,8 @@
+import { CHASE_PAN_LIMIT, CHASE_ZOOM } from '@/config/camera-profiles';
 import { CAMERA_MODE_BY_SHOT } from '@/config/constants';
-import { FLEET, supportsCamera } from '@/config/fleet.catalog';
+import { isAircraft, isLiveryChoice, isRiderChoice, supportsCamera } from '@/config/fleet.catalog';
 import { SOLAR_MAX_DEG, SOLAR_MIN_DEG, WEATHER_OPTIONS } from '@/config/weather.presets';
-import type { AircraftId, FlightView } from '@/contracts';
+import type { FlightView } from '@/contracts';
 import {
   ALTITUDE_MAX_M,
   ALTITUDE_MIN_M,
@@ -49,6 +50,8 @@ function frameFields(frame: FlightFrame) {
     ...(alt !== actualAlt && { actualAlt }),
     hdg: angle(frame.headingDeg),
     aircraft: frame.aircraft,
+    ...(isLiveryChoice(frame.aircraft, frame.livery) && { livery: frame.livery }),
+    ...(frame.rider !== undefined && { rider: frame.rider ?? '-' }),
     shot: shotId,
     weather: frame.weather,
     cloud: fixed(frame.cloudCoverage, 3),
@@ -59,6 +62,11 @@ function frameFields(frame: FlightFrame) {
       pitch: fixed(view.pitch, 5),
       zoom: fixed(view.zoom, 5),
     }),
+    ...(view?.pan &&
+      CAMERA_MODE_BY_SHOT[shotId] === 'chase' && {
+        panX: fixed(view.pan.x, 5),
+        panY: fixed(view.pan.y, 5),
+      }),
     ...(includeSubject && {
       targetX: fixed(subject.x, 1),
       targetZ: fixed(subject.z, 1),
@@ -96,18 +104,22 @@ function scalar(field: string | undefined, min: number, max: number) {
 }
 
 const orbitKeys = ['yaw', 'pitch', 'zoom'] as const;
+const panKeys = ['panX', 'panY'] as const;
 const subjectKeys = ['targetX', 'targetZ', 'fov', 'elev'] as const;
 const viewKeys = [
   'alt',
   'actualAlt',
   'hdg',
   'aircraft',
+  'rider',
+  'livery',
   'shot',
   'weather',
   'cloud',
   'sunEl',
   'sunAz',
   ...orbitKeys,
+  ...panKeys,
   ...subjectKeys,
 ] satisfies (keyof ReturnType<typeof frameFields>)[];
 
@@ -117,12 +129,23 @@ function parseView(
   shot: number,
 ): FlightView | null | undefined {
   const hasSubject = subjectKeys.some((key) => fields.has(key));
-  if (!hasSubject && !orbitKeys.some((key) => fields.has(key))) return;
+  const hasPan = panKeys.some((key) => fields.has(key));
+  if (!hasSubject && !hasPan && !orbitKeys.some((key) => fields.has(key))) return;
   const yaw = scalar(fields.get('yaw'), -3.142, 3.142);
-  const pitch = scalar(fields.get('pitch'), -1.571, 1.571);
+  const chase = CAMERA_MODE_BY_SHOT[shot] === 'chase';
+  // A chase pitch is measured from the aircraft's raised trailing view.
+  const pitch = scalar(fields.get('pitch'), chase ? -3.142 : -1.571, chase ? 3.142 : 1.571);
   const framing = shot === 6 || shot === 7;
-  const zoom = scalar(fields.get('zoom'), framing ? 0.05 : 0.62, framing ? 19 : 2.15);
+  const zoom = chase
+    ? scalar(fields.get('zoom'), CHASE_ZOOM.min, CHASE_ZOOM.max)
+    : scalar(fields.get('zoom'), framing ? 0.05 : 0.62, framing ? 19 : 2.15);
   if (yaw === undefined || pitch === undefined || zoom === undefined) return null;
+  if (hasPan) {
+    if (!chase || hasSubject) return null;
+    const x = scalar(fields.get('panX'), -CHASE_PAN_LIMIT, CHASE_PAN_LIMIT);
+    const y = scalar(fields.get('panY'), -CHASE_PAN_LIMIT, CHASE_PAN_LIMIT);
+    return x === undefined || y === undefined ? null : { yaw, pitch, zoom, pan: { x, y } };
+  }
   if (!hasSubject) return { yaw, pitch, zoom };
   if (!framing) return null;
   const x = scalar(fields.get('targetX'), -250_000, 250_000);
@@ -133,10 +156,6 @@ function parseView(
   const elevation = scalar(fields.get('elev'), -500, 10_000);
   if (fields.has('elev') && elevation === undefined) return null;
   return { yaw, pitch, zoom, target: { x, z, fov, ...(elevation !== undefined && { elevation }) } };
-}
-
-function isAircraft(id: string | undefined): id is AircraftId {
-  return !!id && Object.hasOwn(FLEET, id);
 }
 
 function readAltitude(fields: ReadonlyMap<string, string>) {
@@ -180,6 +199,10 @@ function readFrame(
     sunAzimuth === undefined
   )
     return;
+  const livery = fields.get('livery');
+  if (livery !== undefined && !isLiveryChoice(aircraft, livery)) return;
+  const rider = fields.get('rider') === '-' ? null : fields.get('rider');
+  if (rider !== undefined && !isRiderChoice(aircraft, rider)) return;
   const view = parseView(fields, shotId);
   if (view === null) return;
   return {
@@ -188,6 +211,8 @@ function readFrame(
     altM,
     headingDeg,
     aircraft,
+    ...(rider !== undefined && { rider }),
+    ...(livery !== undefined && { livery }),
     shotId,
     weather,
     cloudCoverage,

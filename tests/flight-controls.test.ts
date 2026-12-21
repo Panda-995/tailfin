@@ -36,6 +36,8 @@ describe('flight control bindings', () => {
         expect.arrayContaining([expect.arrayContaining(['action.airdrop'])]),
       );
     }
+    expect(flightShortcuts(true)).not.toContainEqual(['J', 'riding.wave']);
+    expect(flightShortcuts(null, null, true)).toContainEqual(['J', 'riding.wave']);
     expect(flightShortcuts(true, 'airdrop')).toContainEqual(['V', 'action.airdrop']);
     expect(gamepadShortcuts(true, 'airdrop')).toContainEqual(['D-pad ↓', 'action.airdrop']);
   });
@@ -50,7 +52,7 @@ describe('flight control bindings', () => {
       const controller = new Map<string, string>(
         gamepadShortcuts(true, 'airdrop').map(([key, action]) => [action, key]),
       );
-      for (const [keyboard, action] of flightShortcuts(true, 'airdrop')) {
+      for (const [keyboard, action] of flightShortcuts(true, 'airdrop', true)) {
         const keys = [keyboard, controller.get(action)]
           .filter(Boolean)
           .join(' ')

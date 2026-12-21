@@ -463,7 +463,7 @@ export function createAtmosphereClouds(
     applyAerialPerspective,
     sampleCloudShadow,
     sampleCloudReflection: volume.reflection,
-    reflectSky: (at, ray) => volume.reflection(at, ray, evalSkyRadiance(ray, float(0), float(1))),
+    reflectSky: (at, ray) => volume.environment(at, ray, evalSkyRadiance(ray, float(0), float(1))),
     createVolumetricCloudCompositeNode,
     updateCloudPass,
     setCloudBudget(budget) {
