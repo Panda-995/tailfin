@@ -147,6 +147,7 @@ export const messages = {
     controls: '비행 조작',
     manual: '수동',
     speed: '진대기속도',
+    velocity: '속도',
     altitude: '고도',
     heading: '기수 방위',
     vertical: '수직 속도',

@@ -5,7 +5,7 @@ import { createAgent, type AgentStep } from '@ui-sdk/react/agent';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { factoryFinish } from '@/aircraft/finish';
-import { FLEET } from '@/config/fleet.catalog';
+import { FLEET, flightSystems } from '@/config/fleet.catalog';
 import { FLIGHT_KEYS, STANDARD_PAD, keycap } from '@/config/flight-controls';
 import { DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
 import type { FinishPreview, FlightRuntime } from '@/contracts';
@@ -15,6 +15,7 @@ import { flightCode } from '@/navigation/flight-code';
 import { describeFrame, type RevisitControls } from '@/navigation/flight-frame';
 import { createInitialTelemetry } from '@/simulation/flight-atmosphere';
 import { FlybyDialog } from '@/ui/atlas/FlybyDialog';
+import { Range } from '@/ui/Controls';
 import { FlightShortcuts } from '@/ui/menu/FlightShortcuts';
 import { ReleaseMenu } from '@/ui/menu/ReleaseMenu';
 import { Hangar } from '@/ui/hangar/Hangar';
@@ -229,6 +230,26 @@ function flyby() {
 }
 
 describe('Flight menu controls', () => {
+  it('exposes the displayed altitude and unit at each selector stop', () => {
+    const slider = (index: number, display: string) => (
+      <Range
+        label="Selected altitude"
+        min={0}
+        max={29}
+        step={1}
+        value={index}
+        display={display}
+        onValue={vi.fn<(value: number) => void>()}
+      />
+    );
+    const { rerender } = render(slider(22, '10,668 m · FL350'));
+    const read = () =>
+      screen.getByRole('slider', { name: 'Selected altitude' }).getAttribute('aria-valuetext');
+    expect(read()).toBe('10,668 m · FL350');
+    rerender(slider(29, '12,634 m · 41,450 FT'));
+    expect(read()).toBe('12,634 m · 41,450 FT');
+  });
+
   it('combines aircraft categories and search without changing the flight', async () => {
     const { user, search, handle } = await openHangar();
     const count = screen.getByRole('status');
@@ -476,7 +497,7 @@ describe('Flight menu controls', () => {
     await show(
       <FlightShortcuts
         canWave
-        retractable
+        systems={flightSystems('c-17')}
         shots={[{ id: 1 }, { id: 3 }]}
         getGamepadConnected={() => connected}
         dismiss={vi.fn<() => void>()}
@@ -517,7 +538,7 @@ describe('Flight menu controls', () => {
       <FlightShortcuts
         canWave={false}
         action={command}
-        retractable
+        systems={flightSystems('c-17')}
         shots={[{ id: 1 }]}
         getGamepadConnected={() => true}
         dismiss={vi.fn<() => void>()}
@@ -536,7 +557,7 @@ describe('Flight menu controls', () => {
     await show(
       <FlightShortcuts
         canWave={false}
-        retractable={false}
+        systems={flightSystems('sr22t')}
         shots={[{ id: 1 }]}
         getGamepadConnected={() => true}
         dismiss={vi.fn<() => void>()}

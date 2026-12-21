@@ -72,6 +72,7 @@ export function Range({
         min={min}
         max={max}
         value={value}
+        format={() => display}
         step={step}
         aria-label={label}
         disabled={disabled}
@@ -80,7 +81,7 @@ export function Range({
         <SliderControl className="tf-rail">
           <SliderTrack className="tf-track">
             <SliderIndicator className="tf-meter" />
-            <SliderThumb className="tf-knob" aria-label={label} aria-valuetext={display} />
+            <SliderThumb className="tf-knob" aria-label={label} />
           </SliderTrack>
         </SliderControl>
       </Slider>

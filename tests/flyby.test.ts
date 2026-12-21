@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { destinationArt } from '@/navigation/flight-previews';
 import { findLandmarkById } from '@/navigation/global-landmarks.catalog';
 import { CAMERA_SHOTS, DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
-import { LIGHT_CRUISE } from '@/config/flight-profiles';
+import { LIGHT_CRUISE, TRANSPORT_CRUISE } from '@/config/flight-profiles';
 import { WEATHER_OPTIONS } from '@/config/weather.presets';
 import { createInitialTelemetry } from '@/simulation/flight-atmosphere';
 import { createFlightModel } from '@/simulation/flight-model';
@@ -519,12 +519,12 @@ describe('Applying a shared view', () => {
     },
   );
   it.each([
-    [4000, -1],
-    [12000, 1],
+    [LIGHT_CRUISE.envelope.minimumM, -1, 'sr22t', LIGHT_CRUISE, 4000],
+    [TRANSPORT_CRUISE.envelope.maximumM, 1, 'c-17', TRANSPORT_CRUISE, 12000],
   ] as const)(
     'round-trips a manual flight beyond the %i m selector limit without camera data',
-    async (altM, pitchAxis) => {
-      const model = createFlightModel(LIGHT_CRUISE, { sampleElevation: () => 0 });
+    async (altM, pitchAxis, aircraft, profile, legacyAlt) => {
+      const model = createFlightModel(profile, { sampleElevation: () => 0 });
       model.spawn({ label: 'Over water', headingDeg: 90, altM });
       for (let i = 1; i <= 600; i++) {
         model.step({
@@ -543,14 +543,11 @@ describe('Applying a shared view', () => {
       }
       const actual = Math.round(model.pose.y);
       expect((actual - altM) * pitchAxis).toBeGreaterThan(0);
-      const snapshot = describeFrame(
-        { ...DEFAULT_FLIGHT_SETTINGS, aircraft: 'sr22t' },
-        model.telemetry,
-      );
+      const snapshot = describeFrame({ ...DEFAULT_FLIGHT_SETTINGS, aircraft }, model.telemetry);
       const token = frameCode(snapshot);
       expect(readFrame(token).altM).toBe(actual);
-      expect(readFrame(token.replace(';actualAlt=' + actual, '')).altM).toBe(altM);
-      const handle = simulator();
+      expect(readFrame(token.replace(';actualAlt=' + actual, '')).altM).toBe(legacyAlt);
+      const handle = { ...simulator(), getMetrics: () => ({ aircraft }) };
       await applyFlyby(handle, parseFlyby(token)!);
       const loc = handle.teleportToLocation.mock.calls[0]![0];
       expect(loc).toMatchObject({ recommendedAltM: actual, exactAltitude: true });

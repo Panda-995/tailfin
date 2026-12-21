@@ -11,6 +11,7 @@ import {
   supportsCamera,
   type AircraftDefinition,
 } from '@/config/fleet.catalog';
+import { flightInstruments } from '../flight-instruments';
 import { useUi } from '@/i18n/LanguageProvider';
 import { Input } from '@ui-sdk/react/input';
 import { Button } from '@ui-sdk/react/button';
@@ -337,7 +338,9 @@ export function Hangar({ handle, aircraft }: { handle: HangarControls; aircraft:
                   </div>
                   <div>
                     <dt>{t('hangar.speed')}</dt>
-                    <dd>{format.number(item.motion.cruiseKt)} kt</dd>
+                    <dd>
+                      {flightInstruments(item.motion, format.number).speed(item.motion.cruiseKt)}
+                    </dd>
                   </div>
                   {details(item.id)}
                 </dl>

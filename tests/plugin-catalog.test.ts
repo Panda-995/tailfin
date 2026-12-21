@@ -15,7 +15,7 @@ import { composeRiders } from '@/riders/catalog';
 import { registerPlugins } from '@/plugins/registry';
 import type { TailfinPlugin, VehicleSpec, RiderSpec } from '@/plugins/sdk';
 import { createFlightModel, type MotionStep } from '@/simulation/flight-model';
-import { HARD_TERRAIN_FLOOR_M } from '@/simulation/flight-atmosphere';
+import { flightEnvelope } from '@/config/flight-envelope';
 
 function pack() {
   const vehicle = {
@@ -319,7 +319,9 @@ describe('articulated flight under shared guidance', () => {
     expect(resumed.telemetry.tasKt).toBeCloseTo(vehicles.vesper.motion.cruiseKt);
     expect(resumed.pose.bankRightRad).toBeCloseTo(flight.pose.bankRightRad);
     resumed.step({ ...neutral, pitchAxis: -1 });
-    expect(resumed.pose.y).toBeGreaterThanOrEqual(ground + HARD_TERRAIN_FLOOR_M);
+    expect(resumed.pose.y).toBeGreaterThanOrEqual(
+      ground + flightEnvelope(vehicles.vesper.motion).minimumAglM,
+    );
     expect(resumed.telemetry.flaps).toBe(0);
   });
 });

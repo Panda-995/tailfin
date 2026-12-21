@@ -77,6 +77,8 @@ Choose **Esc → Flyby → Share** to send a friend your view. They can paste th
 
 **Flight model** · You start in the air. Assisted controls limit pitch and bank, and terrain protection keeps you above the ground. Extending the flaps lowers the minimum and maximum speeds. Landing gear animations don't affect handling. Tailfin doesn't simulate takeoffs, landings, crashes, stalls or spins.
 
+**Altitude** · Press <kbd>H</kbd> for the flight instruments. Set a target in **Flight**. Each aircraft has its own [cruise altitude and ceiling](docs/flight.md). You can fly 15% above the selector limit on the four planes by taking manual control. Reset returns to the current vehicle’s cruise altitude.
+
 In **Hangar → Livery studio**, rotate the aircraft, choose a paint scheme and edit the airline and social handles. Each aircraft remembers its own finish. On the C-17, the tail emblem also appears on the parachutes. Custom names use the first and last initials, or the first two characters of a single word.
 
 Tap to make small corrections. Hold to keep turning or pitching. When you let go, **Auto-level** returns the aircraft to level flight. Turn it off in **Flight** to hold your attitude.

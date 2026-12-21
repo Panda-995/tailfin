@@ -4,6 +4,7 @@ import {
   riders as pluginRiders,
   type VehicleSpec,
 } from '../plugins/catalog';
+import { flightEnvelope } from './flight-envelope';
 import { composeRiders } from '../riders/catalog';
 import { PISTON_AUDIO, TURBOFAN_AUDIO, type AudioProfile } from './audio-profiles';
 import {
@@ -16,6 +17,7 @@ import {
 } from './camera-profiles';
 import { AIRCRAFT_NODES } from './cirrus-nodes';
 import {
+  hasFlaps,
   HEAVY_CRUISE,
   SUPER_HEAVY_CRUISE,
   LIGHT_CRUISE,
@@ -337,7 +339,7 @@ const pluginCards = mapVehicles<AircraftDefinition & { readonly markings: false 
     category: spec.category ?? 'mount',
     family: null,
     action: spec.primary ? 'primary' : null,
-    retractableGear: false,
+    retractableGear: spec.retractableGear ?? false,
     seat: spec.seat ? { type: spec.seat, enabled: spec.ridersEnabled ?? true } : null,
     markings: false,
     liveries: spec.liveries?.map((livery) => livery.id) ?? [],
@@ -351,6 +353,29 @@ const pluginCards = mapVehicles<AircraftDefinition & { readonly markings: false 
 
 export const FLEET = { ...aircraft, ...pluginCards };
 export type AircraftId = keyof typeof FLEET;
+
+export function motionFor(id: AircraftId): FlightProfile {
+  return FLEET[id].motion;
+}
+
+export function flightSystems(id: AircraftId) {
+  const { motion, retractableGear } = aircraftDefinition(id);
+  return {
+    retractableGear,
+    flaps: hasFlaps(motion),
+    autopilot: motion.guidance !== 'manual',
+  };
+}
+export type FlightSystems = ReturnType<typeof flightSystems>;
+
+export function flightDefaults(id: AircraftId) {
+  const motion = motionFor(id);
+  return {
+    aircraft: id,
+    targetAltitudeMeters: flightEnvelope(motion).cruiseM,
+    autopilot: motion.guidance !== 'manual',
+  };
+}
 export type MarkableId = {
   [Id in AircraftId]: (typeof FLEET)[Id]['markings'] extends true ? Id : never;
 }[AircraftId];

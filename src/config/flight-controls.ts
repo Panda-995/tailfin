@@ -1,4 +1,4 @@
-import type { AircraftCommand } from './fleet.catalog';
+import type { AircraftCommand, FlightSystems } from './fleet.catalog';
 
 export const FLIGHT_KEYS = {
   up: ['KeyW', 'ArrowUp'],
@@ -63,14 +63,13 @@ function paired(first: readonly [string, string], second: readonly [string, stri
   return `${keycap(first[0])} ${keycap(second[0])} / ${keycap(first[1])} ${keycap(second[1])}`;
 }
 
-function systems(retractable: boolean | null, gear: string, flaps: string) {
-  if (retractable === null) return [];
-  return retractable
-    ? ([
-        [gear, 'keys.gear'],
-        [flaps, 'flight.flaps'],
-      ] as const)
-    : ([[`${flaps} / ${gear}`, 'flight.flaps']] as const);
+function systems(equipment: FlightSystems, ap: string, gear: string, flaps: string) {
+  const flapKeys = equipment.retractableGear ? flaps : `${flaps} / ${gear}`;
+  return [
+    ...(equipment.autopilot ? [[ap, 'flight.auto'] as const] : []),
+    ...(equipment.retractableGear ? [[gear, 'keys.gear'] as const] : []),
+    ...(equipment.flaps ? [[flapKeys, 'flight.flaps'] as const] : []),
+  ];
 }
 
 function actionShortcut(action: AircraftCommand | null, key: string) {
@@ -78,7 +77,7 @@ function actionShortcut(action: AircraftCommand | null, key: string) {
 }
 
 export function flightShortcuts(
-  retractable: boolean | null,
+  equipment: FlightSystems,
   action: AircraftCommand | null = null,
   canWave = false,
 ) {
@@ -90,17 +89,13 @@ export function flightShortcuts(
     [`${keycap(k.yawLeft)} ${keycap(k.yawRight)}`, 'keys.rudder'],
     [`${keycap(k.increase)} ${keycap(k.decrease)}`, 'keys.throttle'],
     [keycap(k.level), 'keys.level'],
-    [keycap(k.autopilot), 'flight.auto'],
-    ...systems(retractable, keycap(k.gear), keycap(k.flaps)),
+    ...systems(equipment, keycap(k.autopilot), keycap(k.gear), keycap(k.flaps)),
     ...actionShortcut(action, keycap(k.aircraftAction)),
     ...(canWave ? ([[keycap(k.wave), 'riding.wave']] as const) : []),
   ] as const;
 }
 
-export function gamepadShortcuts(
-  retractable: boolean | null,
-  action: AircraftCommand | null = null,
-) {
+export function gamepadShortcuts(equipment: FlightSystems, action: AircraftCommand | null = null) {
   const p = STANDARD_PAD;
   return [
     [`${p.flight.name} ↓ ↑`, 'keys.pitch'],
@@ -110,8 +105,7 @@ export function gamepadShortcuts(
       'keys.rudder',
     ],
     [`${p.increase.name} ${p.decrease.name}`, 'keys.throttle'],
-    [p.autopilot.name, 'flight.auto'],
-    ...systems(retractable, p.gear.name, p.flaps.name),
+    ...systems(equipment, p.autopilot.name, p.gear.name, p.flaps.name),
     ...actionShortcut(action, p.aircraftAction.name),
     [p.look.name, 'keys.look'],
     [p.views.name, 'keys.views'],

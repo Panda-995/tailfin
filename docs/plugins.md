@@ -34,7 +34,21 @@ The builder runs manifest code in Node and packages application code for the bro
 
 ## Animate the flight
 
-The host owns navigation, autopilot targets, ground clearance, the simulation clock and world origin. A [custom driver](../src/plugins/builtin/wyverns/flight.ts) integrates track, bank, speed and height. Express distances in metres, angles in radians and speeds in metres per second. The catalog envelope uses knots. North is −Z, up is +Y. The driver can return a continuous `cycle` for thrust, pose and sound.
+Declare a [flight envelope](flight.md) in `motion.envelope`. Heights, clearances and capture distances are in metres. Assisted climb and descent rates are positive magnitudes in m/s. Supply speeds in knots or spread `speedsFromMps(minimum, cruise, maximum)` from the SDK. Existing v1 split drivers without an envelope retain the old selector range. The registry checks the profile before it appears in the hangar.
+
+| Model        | Plugin responsibility                                                                                                                                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixed-wing` | Declare the speed, propulsion and handling parameters for the shared solver.                                                                                                                                                       |
+| `custom`     | Provide a [split driver](../src/plugins/builtin/wyverns/flight.ts). The host moves along the mean track, checks terrain, then calls `advanceHeight`.                                                                               |
+| `integrated` | Provide a [3D driver](../tests/fixtures/vector-flight/src/manifest.ts) with `advance(input, pose)`. Write position, velocity and attitude for the whole step. The host preserves lateral and vertical motion independently of yaw. |
+
+A fixed-wing package can import `LIGHT_CRUISE` or `HEAVY_CRUISE` from `@/plugins/sdk` and spread the preset into its own profile. Copy the nested envelope to change its levels. Fixed wings enable flaps by default. Set `motion.flaps` to override this. A custom driver with flaps implements `setFlaps`, `flapsTarget` and `flapsActual`. Set `retractableGear: true` on the vehicle for independent gear controls. The menu and shortcuts follow these declarations. Animate the model with `VehiclePose.flapsActual` and `VehiclePose.gearActual` (0 stowed, 1 deployed).
+
+Every `create()` returns a fresh instance. Use metres, seconds and radians with east +X, up +Y and north −Z. Copy any values needed after the call. Initialise local state in `reset` and subtract the origin shift from stored points in `rebase(dx, dz)`. The host skips integration on paused frames, applies ground and height protection and updates the camera and instruments. Return an optional continuous `cycle` for thrust, pose and sound.
+
+Use `guidance: 'tour'` for the standard route and bank requests, `'driver'` to implement navigation inside the driver, or `'manual'` to disable the AP switch. The altitude selector defaults to off for manual guidance. Override it with `altitudeSelector`. Integrated drivers receive the AP state, bank request, altitude hold state, terrain-adjusted target, local ground height and a terrain sampler. The driver enforces its own speed and acceleration laws.
+
+`motion.instruments` selects HUD units for speed (`kt`, `km/h`, `m/s` or `km/s`), altitude (`m`, `ft` or `km`) and vertical speed (`fpm` or `m/s`). The cockpit and stored telemetry retain their native units.
 
 [createVehicle](../src/plugins/builtin/wyverns/vehicle.ts) returns the world root, visible exterior and an animation callback. It can also expose an eye node, a seat, a primary action and sound. Supply an eye for cockpit views. A mounted rider can expose its own `eye` node inside a helmet. The host reads its position after the skeleton moves and leaves the look direction under player control. Set `lookLeanM` for lateral head travel when looking sideways. Portrait camera offsets are relative to the neutral eye. Set `zoomLiftM` to move the portrait target up as the camera approaches. An optional `soloPortrait` tracks another node at a specified distance when no rider is present. An optional `fStop` enables depth of field. Tracking views set `camera.focus` in metres and expose `fStop` only while the shot needs it. A vehicle sound can run without a primary action.
 
@@ -67,7 +81,7 @@ Without a saved preference the fleet selects the seat’s `defaultRider`, fallin
 ## Verify a package
 
 ```sh
-pnpm exec vitest run tests/plugin-*.test.* tests/recording.test.mjs
+pnpm exec vitest run tests/plugin-*.test.* tests/recording.test.mjs tests/flight-envelope.test.ts tests/integrated-flight.test.ts
 pnpm check
 ```
 

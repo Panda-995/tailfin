@@ -151,6 +151,7 @@ export const messages = {
     controls: 'Besturing',
     manual: 'Handmatig',
     speed: 'Ware luchtsnelheid',
+    velocity: 'Snelheid',
     altitude: 'Hoogte',
     heading: 'Koers',
     vertical: 'Verticale snelheid',

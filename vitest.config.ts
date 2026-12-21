@@ -16,7 +16,8 @@ export default defineConfig({
       provider: 'v8',
       include: [
         'src/{camera,capture,gameplay,navigation,simulation}/**/*.ts',
-        'src/config/{camera-profiles,fleet.catalog}.ts',
+        'src/config/{camera-profiles,fleet.catalog,flight-envelope,flight-profiles,units}.ts',
+        'src/ui/flight-instruments.ts',
         'src/app/{flight-actors,preload-aircraft}.ts',
         'src/audio/listener-mix.ts',
         'src/atmosphere/wing-lights.ts',

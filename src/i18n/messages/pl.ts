@@ -150,6 +150,7 @@ export const messages = {
     controls: 'Sterowanie lotem',
     manual: 'Ręcznie',
     speed: 'Prędkość rzeczywista',
+    velocity: 'Prędkość',
     altitude: 'Wysokość',
     heading: 'Kurs',
     vertical: 'Prędkość pionowa',

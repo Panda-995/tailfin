@@ -7,7 +7,7 @@ import { createAtmosphereClouds } from '@/atmosphere/atmosphere-system';
 import { createFlightAudio } from '@/audio/flight-audio';
 import { registerFlightShortcuts } from '@/aircraft/cockpit-interactions';
 import { resolveCamera } from '@/config/camera-profiles';
-import { FLEET, supportsActionCamera } from '@/config/fleet.catalog';
+import { FLEET, flightDefaults, supportsActionCamera } from '@/config/fleet.catalog';
 import { createFlightCapture, createFlightShutter } from '@/capture/flight-shutter';
 import { createFlightQuality } from '@engine/core/flight-quality';
 import { createFleet } from '@/aircraft/fleet';
@@ -126,9 +126,12 @@ export async function createFlight(
   viewportControls.setLoadingProgress(0.8);
   const initialCamera = resolveCamera(FLEET[initialAircraft].camera, params.cameraMode);
   if (initialAircraft !== params.aircraft || initialCamera !== params.cameraMode) {
-    params.aircraft = initialAircraft;
-    params.cameraMode = initialCamera;
-    callbacks?.onParamsSync?.({ aircraft: initialAircraft, cameraMode: params.cameraMode });
+    const initial = {
+      ...(initialAircraft !== params.aircraft && flightDefaults(initialAircraft)),
+      cameraMode: initialCamera,
+    };
+    Object.assign(params, initial);
+    callbacks?.onParamsSync?.(initial);
   }
 
   function triggerAircraftAction() {
@@ -242,11 +245,10 @@ export async function createFlight(
       flightDynamics.setRegion(state.currentRegion);
       atmosphere.resetTemporalHistory?.();
     }
-    if (Math.abs(params.targetAltitudeMeters - state.currentTargetAltM) > 1) {
+    if (params.targetAltitudeMeters !== state.currentTargetAltM) {
       const snapped = flightDynamics.setTargetAltitude(params.targetAltitudeMeters);
       state.currentTargetAltM = snapped;
       params.targetAltitudeMeters = snapped;
-      terrain.setAltitudeMeters(flightDynamics.getAltitudeState().effectiveTargetAltM);
     }
     if (params.radioStation !== state.currentRadioStation) {
       state.currentRadioStation = params.radioStation;
@@ -271,18 +273,10 @@ export async function createFlight(
     const acPos = aircraft.position;
     const geo = subject === aircraft ? point : terrain.getGeoAtWorld(acPos.x, acPos.z);
     state.lastTelemetry = flightDynamics.getTelemetry();
-    const altState = flightDynamics.getAltitudeState();
     state.lastTelemetry.lat = geo.lat;
     state.lastTelemetry.lon = geo.lon;
     state.lastTelemetry.locationLabel = state.locationLabel;
     state.lastTelemetry.locationTag = state.locationTag;
-    state.lastTelemetry.selectedAltM = altState.selectedAltM;
-    state.lastTelemetry.msaFloorM = altState.msaFloorM;
-    state.lastTelemetry.msaActive = altState.msaActive;
-    state.lastTelemetry.altMode = altState.mode;
-    terrain.setAltitudeMeters(
-      subject === aircraft ? altState.effectiveTargetAltM : subject.position.y,
-    );
 
     const subjectAircraft = subject === aircraft ? params.aircraft : null;
     if (!params.autopilot || !subjectAircraft) releaseView();
@@ -476,9 +470,14 @@ export async function createFlight(
   async function setAircraft(id: AircraftId) {
     if (!(await fleet.select(id, flightDynamics)) || disposables.isDisposed) return;
     if (params.aircraft !== id) session.reset();
-    params.aircraft = id;
-    params.cameraMode = resolveCamera(FLEET[id].camera, params.cameraMode);
-    callbacks?.onParamsSync?.({ aircraft: id, cameraMode: params.cameraMode });
+    state.currentTargetAltM = flightDynamics.getAltitudeState().selectedAltM;
+    const settings = {
+      aircraft: id,
+      cameraMode: resolveCamera(FLEET[id].camera, params.cameraMode),
+      targetAltitudeMeters: state.currentTargetAltM,
+    };
+    Object.assign(params, settings);
+    callbacks?.onParamsSync?.(settings);
     atmosphere.resetTemporalHistory?.();
     stepSimulation(0, state.lastElapsed);
     fleet.action?.prepare?.(renderPipeline.drawOffscreen);

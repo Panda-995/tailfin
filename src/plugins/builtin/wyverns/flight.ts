@@ -1,6 +1,11 @@
-import type { MotionDriver, VehicleMotion } from '@/plugins/sdk';
+import {
+  KT_TO_MPS,
+  type FlightEnvelope,
+  type MotionDriver,
+  type VehicleMotion,
+} from '@/plugins/sdk';
 
-const KNOT = 1 / 1.94384449;
+const KNOT = KT_TO_MPS;
 const TAU = Math.PI * 2;
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const relax = (value: number, target: number, rate: number, dt: number) =>
@@ -10,7 +15,22 @@ const minimumKt = 37,
   cruiseKt = 488,
   maximumKt = 555; // Reserve the last 67 knots for a dive.
 
+const envelope: FlightEnvelope = {
+  minimumM: 1000,
+  cruiseM: 6000,
+  maximumM: 15_000,
+  stepM: 500,
+  manualCeilingM: 20_000,
+  terrainClearanceM: 650,
+  minimumAglM: 65,
+  climbMps: 43,
+  descentMps: 55,
+  captureM: 85,
+};
+
 export const soaring: VehicleMotion = {
+  envelope,
+  instruments: { speed: 'km/h', altitude: 'm', verticalSpeed: 'm/s' },
   model: 'custom',
   minimumKt,
   cruiseKt,
@@ -145,7 +165,11 @@ function createSoaringDriver(): MotionDriver {
       const rapid = input.rapidPitch && pitchAxis !== 0 && !level;
       const lift = cycle.intensity * Math.sin(cycle.phaseRad - 0.54);
       for (let i = 0; i < steps; i++) {
-        const desiredVy = clamp((altitudeM + heaveM - pose.y) * 0.63, -55, 43);
+        const desiredVy = clamp(
+          (altitudeM + heaveM - pose.y) * (envelope.descentMps / envelope.captureM),
+          -envelope.descentMps,
+          envelope.climbMps,
+        );
         const target = guided
           ? Math.atan2(desiredVy, speed) * 0.69
           : level || (!pitchAxis && autoLevel)

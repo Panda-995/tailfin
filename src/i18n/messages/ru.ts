@@ -150,6 +150,7 @@ export const messages = {
     controls: 'Управление полётом',
     manual: 'Вручную',
     speed: 'Истинная скорость',
+    velocity: 'Скорость',
     altitude: 'Высота',
     heading: 'Курс',
     vertical: 'Вертикальная скорость',

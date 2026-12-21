@@ -150,6 +150,7 @@ export const messages = {
     controls: 'Controles de vuelo',
     manual: 'Manual',
     speed: 'Velocidad verdadera',
+    velocity: 'Velocidad',
     altitude: 'Altitud',
     heading: 'Rumbo',
     vertical: 'Velocidad vertical',

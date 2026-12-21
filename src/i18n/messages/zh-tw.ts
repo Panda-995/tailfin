@@ -147,6 +147,7 @@ export const messages = {
     controls: '飛行控制',
     manual: '手動',
     speed: '真空速',
+    velocity: '速度',
     altitude: '高度',
     heading: '航向',
     vertical: '垂直速度',

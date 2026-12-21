@@ -57,24 +57,49 @@ export interface MotionReset {
   readonly rpm?: number;
 }
 
-/** Each flight owns its driver. The host integrates track, samples terrain, then requests height. */
-export interface MotionDriver {
+/** Optional outputs for instruments, animations and audio. Each flight owns its driver. */
+export interface MotionOutput {
+  readonly throttle?: number;
+  readonly cycle?: MotionCycle;
+  readonly stalled?: boolean;
+  readonly loadFactor?: number;
+  readonly aileron?: number;
+  readonly elevator?: number;
+  readonly rudder?: number;
+  readonly rpm?: number;
+  readonly flapsActual?: number;
+  readonly flapsTarget?: number;
+  setFlaps?(target: number): void;
+}
+
+export interface IntegratedStep extends GuidanceStep {
+  /** Null for manual flight and driver-owned navigation. Positive bank turns right. */
+  readonly targetBankRad: number | null;
+  readonly targetAltitudeM: number;
+  readonly altitudeHold: boolean;
+  readonly groundM: number;
+  readonly sampleElevation: (x: number, z: number) => number;
+}
+
+/** Own position, velocity and attitude. Keep additional state in this instance. */
+export interface IntegratedDriver extends MotionOutput {
+  reset?(state: MotionReset): void;
+  advance(input: IntegratedStep, pose: MotionPose): void;
+  rebase?(shiftX: number, shiftZ: number): void;
+}
+
+/** Split-track compatibility driver. The host integrates track, then requests height. */
+export interface MotionDriver extends MotionOutput {
   readonly trackYawRad: number;
   readonly yawRad: number;
   readonly bankRightRad: number;
   readonly speedMps: number;
   readonly throttle: number;
-  readonly cycle?: MotionCycle;
-  readonly stalled?: boolean;
   readonly loadFactor: number;
   readonly aileron: number;
   readonly elevator: number;
   readonly rudder: number;
-  readonly rpm?: number;
-  readonly flapsActual?: number;
-  readonly flapsTarget?: number;
   verticalMode: 'altitude' | 'pitch';
-  setFlaps?(target: number): void;
   reset(state: MotionReset): void;
   /** Return the mean ground track over this step. The bank request uses the latest speed. */
   advanceTrack(

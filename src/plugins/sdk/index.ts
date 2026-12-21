@@ -11,12 +11,26 @@ import type { CameraMode, WeatherPreset } from '@/contracts';
 
 export type {
   MotionDriver,
+  MotionOutput,
+  IntegratedDriver,
+  IntegratedStep,
+  MotionStep,
+  MotionControls,
   GuidanceStep,
   MotionPose,
   MotionReset,
   MotionCycle,
 } from '@/config/vehicle-motion';
-export type { VehicleMotion, FlightProfile } from '@/config/flight-profiles';
+export type {
+  VehicleMotion,
+  IntegratedMotion,
+  FixedWingProfile,
+  FlightProfile,
+  SpeedEnvelope,
+} from '@/config/flight-profiles';
+export type { FlightEnvelope, FlightInstruments, FlightOptions } from '@/config/flight-envelope';
+export { LIGHT_CRUISE, HEAVY_CRUISE, speedsFromMps } from '@/config/flight-profiles';
+export { FEET_TO_METERS, METERS_TO_FEET, MPS_TO_KT, KT_TO_MPS } from '@/config/units';
 export type { AudioProfile } from '@/config/audio-profiles';
 export type { CameraProfile } from '@/config/camera-profiles';
 export type { LoadedGLB as Model } from '@engine/three/asset-loader';
@@ -63,6 +77,7 @@ export interface VehicleSpec {
   readonly covers?: Covers;
   readonly assets: ModelAsset;
   readonly motion: FlightProfile;
+  readonly retractableGear?: boolean;
   readonly camera: CameraProfile;
   readonly audio: AudioProfile;
   readonly shadowHalfExtentM: number;
@@ -129,6 +144,9 @@ export interface VehiclePose {
   readonly weather: WeatherPreset;
   readonly cameraMode: CameraMode;
   readonly speedMps: number;
+  /** Normalised deployment fractions after the motion and gear steps. */
+  readonly flapsActual?: number;
+  readonly gearActual?: number;
   readonly gLoad?: number;
   readonly verticalSpeedMps: number;
   readonly pitchRad: number;

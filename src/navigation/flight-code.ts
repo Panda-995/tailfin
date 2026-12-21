@@ -1,15 +1,17 @@
 import { CHASE_PAN_LIMIT, CHASE_ZOOM } from '@/config/camera-profiles';
 import { CAMERA_MODE_BY_SHOT } from '@/config/constants';
-import { isAircraft, isLiveryChoice, isRiderChoice, supportsCamera } from '@/config/fleet.catalog';
+import {
+  FLEET,
+  isAircraft,
+  isLiveryChoice,
+  isRiderChoice,
+  supportsCamera,
+} from '@/config/fleet.catalog';
 import { SOLAR_MAX_DEG, SOLAR_MIN_DEG, WEATHER_OPTIONS } from '@/config/weather.presets';
 import type { FlightView } from '@/contracts';
-import {
-  ALTITUDE_MAX_M,
-  ALTITUDE_MIN_M,
-  HARD_TERRAIN_FLOOR_M,
-  MANUAL_CEILING_M,
-  clamp,
-} from '@/simulation/flight-atmosphere';
+import { clamp } from '@engine/core/math';
+import { captureRange, flightEnvelope } from '@/config/flight-envelope';
+import type { AircraftId } from '@/config/fleet.catalog';
 import type { FlightFrame } from './flight-frame';
 import {
   coordinatePlace,
@@ -26,6 +28,12 @@ export type Flyby =
 export const MAX_FLIGHT_CODE_LENGTH = 512;
 export const FLIGHT_CODE_PREFIX = 'tf:';
 const version = '1';
+// v1 readers require alt in this range. Keep the original capture domain for older photos.
+const V1_MIN_M = 4000;
+const V1_MAX_M = 12000;
+function frameRange(aircraft: AircraftId) {
+  return captureRange(flightEnvelope(FLEET[aircraft].motion));
+}
 const separator = ';';
 const pair = /^([a-z][a-zA-Z0-9]*)=([a-zA-Z0-9._-]+(?:,[a-zA-Z0-9._-]+)*)$/;
 const decimal = /^-?\d{1,9}(?:\.\d{1,8})?$/;
@@ -43,8 +51,8 @@ function frameFields(frame: FlightFrame) {
   const includeSubject =
     subject && (shotId === 6 || shotId === 7) && Math.hypot(subject.x, subject.z) <= 250_000;
   // Earlier v1 readers only accept alt in the selector's range and ignore unknown fields.
-  const actualAlt = clamp(Math.round(frame.altM), HARD_TERRAIN_FLOOR_M, MANUAL_CEILING_M);
-  const alt = clamp(actualAlt, ALTITUDE_MIN_M, ALTITUDE_MAX_M);
+  const actualAlt = clamp(Math.round(frame.altM), ...frameRange(frame.aircraft));
+  const alt = clamp(actualAlt, V1_MIN_M, V1_MAX_M);
   return {
     alt,
     ...(alt !== actualAlt && { actualAlt }),
@@ -158,16 +166,11 @@ function parseView(
   return { yaw, pitch, zoom, target: { x, z, fov, ...(elevation !== undefined && { elevation }) } };
 }
 
-function readAltitude(fields: ReadonlyMap<string, string>) {
-  const alt = scalar(fields.get('alt'), ALTITUDE_MIN_M, ALTITUDE_MAX_M);
+function readAltitude(fields: ReadonlyMap<string, string>, aircraft: AircraftId) {
+  const alt = scalar(fields.get('alt'), V1_MIN_M, V1_MAX_M);
   if (!fields.has('actualAlt')) return alt;
-  const actual = scalar(fields.get('actualAlt'), HARD_TERRAIN_FLOOR_M, MANUAL_CEILING_M);
-  if (
-    actual === undefined ||
-    actual === alt ||
-    clamp(actual, ALTITUDE_MIN_M, ALTITUDE_MAX_M) !== alt
-  )
-    return;
+  const actual = scalar(fields.get('actualAlt'), ...frameRange(aircraft));
+  if (actual === undefined || actual === alt || clamp(actual, V1_MIN_M, V1_MAX_M) !== alt) return;
   return actual;
 }
 
@@ -176,9 +179,10 @@ function readFrame(
   lat: number,
   lon: number,
 ): FlightFrame | undefined {
-  const altM = readAltitude(fields);
-  const headingDeg = scalar(fields.get('hdg'), 0, 360);
   const aircraft = fields.get('aircraft');
+  if (!isAircraft(aircraft)) return;
+  const altM = readAltitude(fields, aircraft);
+  const headingDeg = scalar(fields.get('hdg'), 0, 360);
   const shotId = scalar(fields.get('shot'), 1, 99);
   const mode = shotId && CAMERA_MODE_BY_SHOT[shotId];
   const weatherId = fields.get('weather');
@@ -187,9 +191,8 @@ function readFrame(
   const sunElevation = scalar(fields.get('sunEl'), SOLAR_MIN_DEG, SOLAR_MAX_DEG);
   const sunAzimuth = scalar(fields.get('sunAz'), 0, 360);
   if (
-    !altM ||
+    altM === undefined ||
     headingDeg === undefined ||
-    !isAircraft(aircraft) ||
     !shotId ||
     !mode ||
     !supportsCamera(aircraft, mode) ||

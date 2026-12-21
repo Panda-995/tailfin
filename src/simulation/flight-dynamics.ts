@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { createAircraftRig } from '@/aircraft/aircraft-rig';
 import { createCameraRig } from '@/camera/camera-rig';
-import { CAMERA_SHOTS, CRUISE_ALTITUDE_METERS } from '@/config/constants';
+import { CAMERA_SHOTS } from '@/config/constants';
+import { KT_TO_MPS } from '@/config/units';
 import {
   DEFAULT_AIRCRAFT,
   FLEET,
+  flightSystems,
   supportsCamera,
   vehicleSpec,
   ridersEnabled,
@@ -103,7 +105,7 @@ export function createFlightDynamics(
     initialRegion = 'swiss-alps',
     initialCameraMode = 'chase',
     initialAutopilot = true,
-    initialTargetAltM = CRUISE_ALTITUDE_METERS,
+    initialTargetAltM,
     onCameraModeChange,
     onAutopilotChange,
     onFlapsChange,
@@ -115,7 +117,7 @@ export function createFlightDynamics(
     ...(getMaxElevationNear && { getMaxElevationNear }),
     initialRegion,
     initialAutopilot,
-    initialTargetAltM,
+    ...(initialTargetAltM !== undefined && { initialTargetAltM }),
   };
   let aircraft = options.initialAircraft ?? DEFAULT_AIRCRAFT;
   let model = makeModel(FLEET[aircraft].motion, environment);
@@ -125,11 +127,12 @@ export function createFlightDynamics(
   let pitchRateRadS = 0;
   let controlled = true;
   let disposed = false;
-  let gearDown = !FLEET[aircraft].retractableGear;
+  let systems = flightSystems(aircraft);
+  let gearDown = !systems.retractableGear;
   let gearActual = Number(gearDown);
 
   function resetGear(): void {
-    gearDown = !FLEET[aircraft].retractableGear;
+    gearDown = !systems.retractableGear;
     gearActual = Number(gearDown);
   }
 
@@ -161,10 +164,10 @@ export function createFlightDynamics(
     onFlapsChange?.(model.flapsTarget);
   }
 
-  function setRegion(region: RegionPreset): void {
+  function setRegion(region: RegionPreset, altitude: 'selected' | 'cruise' = 'selected'): void {
     const previous = model.telemetry.region;
     pitchRateRadS = 0;
-    model.setRegion(region);
+    model.setRegion(region, altitude);
     syncRegion();
     if (previous !== region) onRegionChange?.(region);
   }
@@ -221,17 +224,18 @@ export function createFlightDynamics(
   function setAutopilot(enabled: boolean): void {
     if (model.autopilot === enabled) return;
     model.setAutopilot(enabled);
-    onAutopilotChange?.(enabled);
+    if (model.autopilot === enabled) onAutopilotChange?.(enabled);
   }
 
   function setFlaps(flaps: number): void {
+    if (!systems.flaps) return;
     const previous = model.flapsTarget;
     model.setFlaps(flaps);
     if (previous !== model.flapsTarget) onFlapsChange?.(model.flapsTarget);
   }
 
   function toggleGear(): void {
-    if (!FLEET[aircraft].retractableGear) return;
+    if (!systems.retractableGear) return;
     gearDown = !gearDown;
   }
 
@@ -240,8 +244,12 @@ export function createFlightDynamics(
     const next = aircraft === id ? model : makeModel(FLEET[id].motion, environment, model);
     aircraftRig.attach(root, id);
     if (aircraft !== id) {
+      const previous = model;
       aircraft = id;
+      systems = flightSystems(id);
       model = next;
+      if (previous.autopilot !== next.autopilot) onAutopilotChange?.(next.autopilot);
+      if (previous.flapsTarget !== next.flapsTarget) onFlapsChange?.(next.flapsTarget);
       pitchRateRadS = 0;
       resetGear();
       inputBindings.clear();
@@ -263,7 +271,7 @@ export function createFlightDynamics(
     onToggleAutopilot: () => setAutopilot(!model.autopilot),
     onCycleFlaps: () => setFlaps(model.flapsTarget < 0.25 ? 0.5 : model.flapsTarget < 0.75 ? 1 : 0),
     onToggleGear: toggleGear,
-    hasRetractableGear: () => FLEET[aircraft].retractableGear,
+    hasRetractableGear: () => systems.retractableGear,
     onCycleCameraMode: cycleCameraMode,
     onPointerDrag: drag,
     onPointerPan: cameraRig.panChase,
@@ -280,7 +288,7 @@ export function createFlightDynamics(
     if (piloted) {
       if (input.cameraMode !== cameraMode) setCameraMode(input.cameraMode);
       setAutopilot(input.autopilot);
-      model.setFlaps(input.flaps);
+      if (systems.flaps) model.setFlaps(input.flaps);
       if (input.region !== model.telemetry.region) {
         if (model.headingHoldRad !== null) model.telemetry.region = input.region;
         else setRegion(input.region);
@@ -343,9 +351,11 @@ export function createFlightDynamics(
           weather,
           cameraMode,
           throttle,
+          flapsActual: flaps,
+          gearActual,
           cycle: model.cycle,
           gLoad: model.telemetry.gLoad,
-          speedMps: Math.hypot(model.pose.vx, model.pose.vz),
+          speedMps: model.telemetry.tasKt * KT_TO_MPS,
           verticalSpeedMps: model.pose.vy,
           pitchRad: model.pose.pitchRad,
           pitchRateRadS,
@@ -405,9 +415,12 @@ export function createFlightDynamics(
     releaseControls: inputBindings.clear,
     update,
     reset: () => {
-      model.setTargetAltitude(initialTargetAltM);
-      setRegion(initialRegion);
-      setAutopilot(initialAutopilot);
+      setRegion(initialRegion, 'cruise');
+      setAutopilot(
+        aircraft === (options.initialAircraft ?? DEFAULT_AIRCRAFT)
+          ? initialAutopilot
+          : systems.autopilot,
+      );
       setCameraMode(initialCameraMode);
       resetGear();
     },

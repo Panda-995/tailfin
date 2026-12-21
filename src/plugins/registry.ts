@@ -1,3 +1,4 @@
+import { validateMotion } from '@/config/flight-profiles';
 import type { FlightPhotos, RiderSpec, TailfinPlugin, VehicleSpec } from './sdk';
 
 const identifier = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -76,16 +77,14 @@ export function registerPlugins<const P extends readonly TailfinPlugin[]>(...plu
         if (livery.photos) checkPhotos(plugin.id, livery.photos);
         liveries.add(livery.id);
       }
-      const { minimumKt, cruiseKt, maximumKt } = spec.motion;
+      validateMotion(spec.motion);
+      if (spec.retractableGear !== undefined && typeof spec.retractableGear !== 'boolean')
+        throw new Error('Invalid landing gear on ' + id);
       if (!(
         spec.shadowHalfExtentM > 0 &&
         Number.isFinite(spec.shadowHalfExtentM) &&
         spec.span > 0 &&
-        Number.isFinite(spec.span) &&
-        minimumKt > 0 &&
-        minimumKt <= cruiseKt &&
-        cruiseKt <= maximumKt &&
-        Number.isFinite(maximumKt)
+        Number.isFinite(spec.span)
       ))
         throw new Error('Invalid vehicle envelope ' + id);
       vehicles[id] = spec;

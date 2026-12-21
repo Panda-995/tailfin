@@ -1,3 +1,4 @@
+import type { FlightEnvelope } from '@/config/flight-envelope';
 import type { FixedWingProfile } from '@/config/flight-profiles';
 import { AttitudeAxis, type AttitudeStep } from './attitude-axis';
 import {
@@ -16,6 +17,7 @@ interface LongitudinalStep extends AttitudeStep {
   speedMps: number;
   targetAltitudeM: number;
   heaveM: number;
+  envelope: FlightEnvelope;
   tuning: FixedWingProfile['longitudinal'];
   pitch: FixedWingProfile['pitch'];
 }
@@ -54,10 +56,15 @@ export class LongitudinalControl {
       const previousVy = pose.vy;
       let automaticPitch = null;
       if (this.mode === 'altitude') {
-        const desiredVs = computeTargetVerticalSpeedMps(pose.y, targetAltitudeM, heaveM);
+        const desiredVs = computeTargetVerticalSpeedMps(
+          pose.y,
+          targetAltitudeM,
+          input.envelope,
+          heaveM,
+        );
         pose.vy = damp(pose.vy, desiredVs, VERTICAL_SPEED_RESPONSE, h);
         automaticPitch = clamp(
-          computeFlightPathPitchRad(pose.vy, speedMps, input.pitch),
+          computeFlightPathPitchRad(pose.vy, speedMps, input.pitch, input.envelope),
           -8.5 * DEG_TO_RAD,
           10.5 * DEG_TO_RAD,
         );

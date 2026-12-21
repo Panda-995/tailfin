@@ -3,7 +3,7 @@ import { type ThreeWebGPUContext, ThreeWebGPUViewport } from '@engine/three/Thre
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
 import { findLandmarkById, resolveInitialLocationMeta } from '@/navigation';
-import type { RiderId } from '@/config/fleet.catalog';
+import { flightDefaults, type RiderId } from '@/config/fleet.catalog';
 import type { TimedCourse } from '@/gameplay/timed-course';
 import { restoreView } from '@/navigation/flight-frame';
 import { applyFlyby, sharedFlyby } from '@/navigation/flyby-link';
@@ -37,7 +37,7 @@ export default function FlightDeck() {
   const [shared] = useState(() => sharedFlyby(location));
   const [params] = useState<FlightSettings>(() => ({
     ...DEFAULT_FLIGHT_SETTINGS,
-    ...(shared?.kind === 'view' && { aircraft: shared.frame.aircraft }),
+    ...(shared?.kind === 'view' && flightDefaults(shared.frame.aircraft)),
     turnResponse: preferences.turnResponse.read(),
     autoLevel: preferences.autoLevel.read(),
     actionCamera: preferences.actionCamera.read(),
@@ -126,7 +126,10 @@ export default function FlightDeck() {
   const setup = useCallback(
     async (ctx: ThreeWebGPUContext) => {
       const handle = await createFlight(ctx, params, viewportControls, {
-        onParamsSync: () => updateSettings({ ...params }),
+        onParamsSync: (patch) => {
+          if (patch.aircraft) setToast((old) => (old?.type === 'altitude' ? null : old));
+          updateSettings({ ...params });
+        },
         onTelemetry: setTelemetry,
         onCockpitToast: notify,
         onNavigationState: setNav,

@@ -1,21 +1,19 @@
-import { CRUISE_ALTITUDE_METERS } from '@/config/constants';
-import type { FlightProfile } from '@/config/flight-profiles';
-import type { MotionDriver } from '@/config/vehicle-motion';
+import { captureRange, flightEnvelope, hasAltitudeSelector } from '@/config/flight-envelope';
+import { KT_TO_MPS } from '@/config/units';
+import { createMotionIntegrator } from './motion-integrator';
+import { hasFlaps, type FlightProfile } from '@/config/flight-profiles';
 import { GRAND_TOUR_WAYPOINTS, REGION_SPAWNS } from '@/config/regions.catalog';
 import type { AltitudeState, RegionPreset } from '@/contracts';
 import {
-  ALTITUDE_MIN_M,
   clamp,
   flightTimeStep,
   computeAltitudeMode,
-  computeEffectiveAltitudeTarget,
+  computeMsaFloorM,
   createInitialTelemetry,
   damp,
   DEG_TO_RAD,
   getWeatherTurbulenceScale,
   GRAVITY,
-  HARD_TERRAIN_FLOOR_M,
-  MANUAL_CEILING_M,
   sampleSurroundingTerrainPeak,
   sampleTurbulence,
   selectNearestTourWaypoint,
@@ -33,21 +31,27 @@ import type {
   MotionStep,
 } from './flight-model';
 const MAX_AUTOPILOT_BANK_RAD = 24 * DEG_TO_RAD;
-const TERRAIN_CLEARANCE_M = 220;
 
 export function createGuidedFlight(
   profile: FlightProfile,
-  driver: MotionDriver,
   environment: MotionEnvironment,
   previous?: FlightModel,
 ): FlightModel {
+  const envelope = flightEnvelope(profile);
+  const selectable = hasAltitudeSelector(profile);
+  const flapsEnabled = hasFlaps(profile);
+  const tour = !profile.guidance || profile.guidance === 'tour';
   const {
-    sampleElevation,
     getMaxElevationNear,
     initialRegion = 'swiss-alps',
     initialAutopilot = true,
-    initialTargetAltM = CRUISE_ALTITUDE_METERS,
+    initialTargetAltM = envelope.cruiseM,
   } = environment;
+
+  function sampleElevation(x: number, z: number) {
+    const height = environment.sampleElevation(x, z);
+    return Number.isFinite(height) ? height : 0;
+  }
 
   const pose: MotionPose = previous
     ? { ...previous.pose }
@@ -62,21 +66,27 @@ export function createGuidedFlight(
         pitchRad: 0,
         bankRightRad: 0,
       };
+  const driver = createMotionIntegrator(profile, pose, sampleElevation);
+  const { output } = driver;
   const telemetry = previous
     ? { ...previous.telemetry }
-    : createInitialTelemetry(initialRegion, driver.throttle, profile.cruiseKt);
-  let autopilot = previous?.autopilot ?? initialAutopilot;
+    : createInitialTelemetry(initialRegion, output.throttle ?? 0, profile.cruiseKt, envelope);
+  let autopilot = profile.guidance !== 'manual' && (previous?.autopilot ?? initialAutopilot);
   let gLoadSmoothed = telemetry.gLoad;
-  const altitude = previous?.getAltitudeState();
-  let selectedAltM = altitude?.selectedAltM ?? snapTargetAltitudeM(initialTargetAltM);
-  let msaFloorM = altitude?.msaFloorM ?? ALTITUDE_MIN_M;
-  let effectiveTargetAltM = altitude?.effectiveTargetAltM ?? selectedAltM;
+  let actionBaseM: number | null = null;
+  let requestedAltitudeM = previous?.requestedAltitudeM ?? null;
+  let selectedAltM = snapTargetAltitudeM(
+    previous ? ((selectable ? requestedAltitudeM : null) ?? envelope.cruiseM) : initialTargetAltM,
+    envelope,
+  );
+  let msaFloorM = envelope.minimumM;
+  let effectiveTargetAltM = selectedAltM;
   let headingHoldRad = previous?.headingHoldRad ?? null;
   let waypointIndex = telemetry.tourWaypointIndex ?? 0;
 
-  function refreshAltitudeTarget(): void {
-    const sin = Math.sin(driver.trackYawRad);
-    const cos = Math.cos(driver.trackYawRad);
+  function refreshAltitudeTarget(trackYawRad = driver.trackYawRad): void {
+    const sin = Math.sin(trackYawRad);
+    const cos = Math.cos(trackYawRad);
     const terrainPeakM = sampleSurroundingTerrainPeak(
       sampleElevation,
       getMaxElevationNear,
@@ -87,14 +97,15 @@ export function createGuidedFlight(
       cos,
       -sin,
     );
-    const target = computeEffectiveAltitudeTarget(selectedAltM, terrainPeakM);
-    msaFloorM = target.msaFloorM;
-    effectiveTargetAltM = Math.max(target.effectiveTargetAltM, terrainPeakM + TERRAIN_CLEARANCE_M);
+    msaFloorM = computeMsaFloorM(terrainPeakM, envelope);
+    effectiveTargetAltM = Math.max(selectedAltM, msaFloorM);
   }
 
   function setTargetAltitude(meters: number): number {
+    if (!selectable) return selectedAltM;
     driver.verticalMode = 'altitude';
-    selectedAltM = snapTargetAltitudeM(meters);
+    selectedAltM = snapTargetAltitudeM(meters, envelope);
+    requestedAltitudeM = selectedAltM === envelope.cruiseM ? null : selectedAltM;
     effectiveTargetAltM = Math.max(selectedAltM, msaFloorM);
     syncAltitudeTelemetry();
     return selectedAltM;
@@ -126,10 +137,6 @@ export function createGuidedFlight(
   }
 
   function syncTelemetry(groundY: number, loadFactorBase: number): void {
-    pose.vx = -Math.sin(driver.trackYawRad) * driver.speedMps;
-    pose.vz = -Math.cos(driver.trackYawRad) * driver.speedMps;
-    pose.yawRad = driver.yawRad;
-    pose.bankRightRad = driver.bankRightRad;
     const waypoint = GRAND_TOUR_WAYPOINTS[waypointIndex] ?? GRAND_TOUR_WAYPOINTS[0];
     syncAltitudeTelemetry();
     writeFlightTelemetry(telemetry, {
@@ -142,70 +149,81 @@ export function createGuidedFlight(
       yawRad: pose.yawRad,
       pitchRad: pose.pitchRad,
       bankRightRad: pose.bankRightRad,
-      throttle: driver.throttle,
-      rpm: driver.rpm ?? 0,
+      throttle: output.throttle ?? 0,
+      rpm: output.rpm ?? 0,
       loadFactorBase,
       gLoadSmoothed,
-      flapsActual: driver.flapsActual ?? 0,
+      flapsActual: output.flapsActual ?? 0,
       weather: telemetry.weather,
       inCloud: telemetry.inCloud,
       region: telemetry.region,
       activeWaypoint:
-        headingHoldRad === null
+        tour && headingHoldRad === null
           ? (waypoint?.name ?? telemetry.activeWaypoint)
           : telemetry.activeWaypoint,
-      tourWaypointIndex: headingHoldRad === null ? waypointIndex : null,
+      tourWaypointIndex: tour && headingHoldRad === null ? waypointIndex : null,
     });
-    if (profile.model === 'custom') telemetry.stall = driver.stalled ?? false;
+    if (profile.model !== 'fixed-wing') telemetry.stall = output.stalled ?? false;
   }
 
   function resetKinematics(trackYawRad: number, flaps: number): void {
     pose.pitchRad = 0;
     pose.vy = 0;
     pose.bankRightRad = 0;
+    pose.yawRad = trackYawRad;
+    pose.vx = -Math.sin(trackYawRad) * profile.cruiseKt * KT_TO_MPS;
+    pose.vz = -Math.cos(trackYawRad) * profile.cruiseKt * KT_TO_MPS;
     driver.reset({
-      pose,
       trackYawRad,
       flaps,
       flapsTarget: flaps,
       elevator: 0,
-      verticalMode: 'altitude',
+      verticalMode: selectable ? 'altitude' : 'pitch',
     });
     gLoadSmoothed = 1;
-    refreshAltitudeTarget();
+    actionBaseM = null;
     telemetry.inCloud = 0;
   }
 
-  function setRegion(region: RegionPreset): void {
+  function setRegion(region: RegionPreset, altitude: 'selected' | 'cruise' = 'selected'): void {
+    if (altitude === 'cruise') {
+      selectedAltM = envelope.cruiseM;
+      requestedAltitudeM = null;
+    }
     const start = REGION_SPAWNS[region];
     telemetry.region = start.id;
     headingHoldRad = null;
     waypointIndex = waypointIndexForRegion(start.id);
     pose.x = start.x;
     pose.z = start.z;
-    resetKinematics(start.yaw, start.flaps);
+    refreshAltitudeTarget(start.yaw);
     pose.y = effectiveTargetAltM;
+    if (!tour) telemetry.activeWaypoint = start.label;
+    resetKinematics(start.yaw, flapsEnabled ? start.flaps : 0);
     syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), 1);
   }
 
   function spawn(options: MotionSpawn): void {
-    selectedAltM = snapTargetAltitudeM(options.altM);
+    requestedAltitudeM = null;
+    selectedAltM = snapTargetAltitudeM(options.altM, envelope);
     headingHoldRad = yawRadFromHeadingDeg(options.headingDeg);
     telemetry.activeWaypoint = options.label.trim().toUpperCase() || 'GLOBAL';
     pose.x = 0;
     pose.z = 0;
-    const floor = Math.max(0, sampleElevation(0, 0)) + HARD_TERRAIN_FLOOR_M;
-    resetKinematics(headingHoldRad, 0);
-    // A shared flight can be outside the autopilot's selectable altitude range.
+    const ground = Math.max(0, sampleElevation(0, 0));
+    const floor = ground + envelope.minimumAglM;
+    refreshAltitudeTarget(headingHoldRad);
     if (options.immediate === false) pose.y = Math.max(pose.y, floor);
     else if (options.exactAltitude && Number.isFinite(options.altM)) {
-      pose.y = Math.max(floor, Math.min(options.altM, MANUAL_CEILING_M));
+      pose.y = Math.max(floor, Math.min(options.altM, captureRange(envelope)[1]));
     } else pose.y = effectiveTargetAltM;
-    syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), 1);
+    resetKinematics(headingHoldRad, 0);
+    syncTelemetry(ground, 1);
   }
 
   function applyOriginShift(shiftX: number, shiftZ: number): void {
-    if (headingHoldRad === null) {
+    driver.rebase?.(shiftX, shiftZ);
+    if (tour && headingHoldRad === null) {
       headingHoldRad = driver.trackYawRad;
       telemetry.activeWaypoint = 'HDG';
       telemetry.tourWaypointIndex = null;
@@ -217,21 +235,22 @@ export function createGuidedFlight(
   }
 
   function setAutopilot(enabled: boolean): void {
-    if (autopilot === enabled) return;
+    if (autopilot === enabled || profile.guidance === 'manual') return;
     autopilot = enabled;
     if (!enabled) return;
-    driver.verticalMode = 'altitude';
+    if (selectable) driver.verticalMode = 'altitude';
     syncAltitudeTelemetry();
+    if (!tour) return;
     if (headingHoldRad !== null) headingHoldRad = driver.trackYawRad;
     else waypointIndex = selectNearestTourWaypoint(pose.x, pose.z, driver.trackYawRad);
   }
 
   function setFlaps(flaps: number): void {
-    driver.setFlaps?.(clamp(flaps, 0, 1));
+    if (flapsEnabled) output.setFlaps?.(clamp(flaps, 0, 1));
   }
 
   function autopilotBank(): number | null {
-    if (!autopilot) return null;
+    if (!autopilot || !tour) return null;
     let desiredYaw = headingHoldRad;
     if (desiredYaw === null) {
       const target = GRAND_TOUR_WAYPOINTS[waypointIndex] ?? GRAND_TOUR_WAYPOINTS[0];
@@ -256,7 +275,7 @@ export function createGuidedFlight(
     if (dt <= 0) {
       // Captures can receive better terrain between redraws without advancing the flight.
       refreshAltitudeTarget();
-      syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), driver.loadFactor);
+      syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), output.loadFactor ?? 1);
       return;
     }
     if (rollAxis !== 0 || pitchAxis !== 0 || rudderAxis !== 0 || level) setAutopilot(false);
@@ -267,25 +286,34 @@ export function createGuidedFlight(
       autopilot,
       gustYawRad: sampleTurbulence(elapsed * 0.85, 0.7) * 1.05 * DEG_TO_RAD * turbulence,
       gustPitchRad: sampleTurbulence(elapsed * 0.92, 3.1) * 0.85 * DEG_TO_RAD * turbulence,
-      heaveM: sampleTurbulence(elapsed * 0.55, 2.9) * (0.35 + turbulence * 0.65),
+      heaveM:
+        sampleTurbulence(elapsed * 0.55, 2.9) * (0.35 * profile.turbulence + turbulence * 0.65),
     };
-    const travelYaw = driver.advanceTrack(guidance, pose, autopilotBank);
-    pose.x -= Math.sin(travelYaw) * driver.speedMps * dt;
-    pose.z -= Math.cos(travelYaw) * driver.speedMps * dt;
-
+    const previousY = pose.y;
+    const previousVy = pose.vy;
+    driver.advance(guidance, autopilotBank, () => {
+      refreshAltitudeTarget();
+      const climb = autopilot ? Math.max(0, input.actionClimbM ?? 0) : 0;
+      // A captured position may sit between selector stops. Start a temporary pull-up
+      // at the current height even when guidance was already descending.
+      actionBaseM = climb > 0 ? (actionBaseM ?? previousY) : null;
+      return Math.max(effectiveTargetAltM, actionBaseM ?? effectiveTargetAltM) + climb;
+    });
+    // Integrated drivers take guidance before moving and can translate across the track.
+    if (profile.model === 'integrated') refreshAltitudeTarget();
     const groundY = Math.max(0, sampleElevation(pose.x, pose.z));
-    refreshAltitudeTarget();
-    driver.advanceHeight(
-      guidance,
-      pose,
-      effectiveTargetAltM + (autopilot ? Math.max(0, input.actionClimbM ?? 0) : 0),
-    );
-    const loadFactorBase = driver.loadFactor;
-    if (pose.y > MANUAL_CEILING_M) {
-      pose.y = MANUAL_CEILING_M;
-      if (pose.vy > 0) pose.vy = 0;
+    const loadFactorBase = output.loadFactor ?? 1;
+    // A high-altitude handover must not teleport the camera down to the new ceiling.
+    const ceiling = Math.max(envelope.manualCeilingM, msaFloorM);
+    const hardFloor = groundY + envelope.minimumAglM;
+    if (pose.y > ceiling) {
+      const returnSpeed = damp(Math.min(previousVy, 0), -envelope.descentMps, 1.65, dt);
+      const upper = Math.max(ceiling, previousY + returnSpeed * dt);
+      if (pose.y > upper) {
+        pose.y = upper;
+        pose.vy = Math.min(0, (upper - previousY) / dt);
+      }
     }
-    const hardFloor = groundY + HARD_TERRAIN_FLOOR_M;
     if (pose.y < hardFloor) {
       pose.y = hardFloor;
       if (pose.vy < 0) pose.vy = 0;
@@ -296,18 +324,16 @@ export function createGuidedFlight(
   }
 
   if (previous) {
-    // Retain the ground track, not any transient yaw from the old model's pedals.
-    const track = pose.vx || pose.vz ? Math.atan2(-pose.vx, -pose.vz) : pose.yawRad;
     driver.reset({
-      pose,
-      trackYawRad: track,
-      verticalMode: previous.verticalMode,
-      flaps: telemetry.flaps,
-      flapsTarget: previous.flapsTarget,
+      trackYawRad: previous.transferYawRad,
+      verticalMode: selectable ? previous.verticalMode : 'pitch',
+      flaps: flapsEnabled ? telemetry.flaps : 0,
+      flapsTarget: flapsEnabled ? previous.flapsTarget : 0,
       elevator: previous.elevator,
       ...(telemetry.rpm > 0 && { rpm: telemetry.rpm }),
     });
-    syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), driver.loadFactor);
+    refreshAltitudeTarget();
+    syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), output.loadFactor ?? 1);
   } else {
     setRegion(initialRegion);
   }
@@ -315,7 +341,13 @@ export function createGuidedFlight(
   return {
     pose,
     telemetry,
-    ...(driver.cycle && { cycle: driver.cycle }),
+    ...(output.cycle && { cycle: output.cycle }),
+    get transferYawRad() {
+      return profile.model === 'integrated' ? pose.yawRad : driver.trackYawRad;
+    },
+    get requestedAltitudeM() {
+      return requestedAltitudeM;
+    },
     get autopilot() {
       return autopilot;
     },
@@ -323,19 +355,19 @@ export function createGuidedFlight(
       return driver.verticalMode;
     },
     get flapsTarget() {
-      return driver.flapsTarget ?? 0;
+      return output.flapsTarget ?? 0;
     },
     get headingHoldRad() {
       return headingHoldRad;
     },
     get aileron() {
-      return driver.aileron;
+      return output.aileron ?? 0;
     },
     get rudder() {
-      return driver.rudder;
+      return output.rudder ?? 0;
     },
     get elevator() {
-      return driver.elevator;
+      return output.elevator ?? 0;
     },
     step,
     setRegion,

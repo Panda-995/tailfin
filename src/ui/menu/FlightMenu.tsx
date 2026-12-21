@@ -1,5 +1,6 @@
 import { APP_KEYS, keycap } from '@/config/flight-controls';
-import { FLEET } from '@/config/fleet.catalog';
+import { FLEET, motionFor } from '@/config/fleet.catalog';
+import { flightInstruments } from '../flight-instruments';
 import { useUi } from '@/i18n/LanguageProvider';
 import { FlybyDialog } from '../atlas/FlybyDialog';
 import { describeFrame, type FlightFrame } from '@/navigation/flight-frame';
@@ -195,7 +196,10 @@ export function FlightMenu({
           <div className="tf-session">
             <span>{format.place(activeId, telemetry.locationLabel)}</span>
             <small>
-              {FLEET[params.aircraft].model} · {format.number(Math.round(telemetry.posY))} m
+              {FLEET[params.aircraft].model} ·{' '}
+              {flightInstruments(motionFor(params.aircraft), format.number).altitude(
+                telemetry.posY,
+              )}
             </small>
           </div>
           <Button

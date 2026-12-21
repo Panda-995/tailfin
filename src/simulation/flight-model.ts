@@ -1,4 +1,4 @@
-import { createFixedWingDriver } from './fixed-wing';
+import { validateMotion } from '@/config/flight-profiles';
 import { createGuidedFlight } from './guided-flight';
 import type { MotionPose, MotionStep, MotionCycle } from '@/config/vehicle-motion';
 export type { MotionPose, MotionControls, MotionStep } from '@/config/vehicle-motion';
@@ -26,6 +26,10 @@ export interface FlightModel {
   readonly pose: Readonly<MotionPose>;
   readonly telemetry: FlightTelemetry;
   readonly autopilot: boolean;
+  /** Only explicit pilot requests survive aircraft changes. Cruise and location presets are local. */
+  readonly requestedAltitudeM: number | null;
+  /** Remove pedal yaw for a conventional aircraft. Free translation can be sideways or backward. */
+  readonly transferYawRad: number;
   readonly cycle?: MotionCycle;
   /** A manual turn can leave altitude guidance engaged. */
   readonly verticalMode: 'altitude' | 'pitch';
@@ -36,7 +40,7 @@ export interface FlightModel {
   readonly rudder: number;
   readonly elevator: number;
   step(input: MotionStep): void;
-  setRegion(region: RegionPreset): void;
+  setRegion(region: RegionPreset, altitude?: 'selected' | 'cruise'): void;
   spawn(options: MotionSpawn): void;
   applyOriginShift(shiftX: number, shiftZ: number): void;
   setAutopilot(enabled: boolean): void;
@@ -52,6 +56,6 @@ export type FlightModelFactory = (
 ) => FlightModel;
 
 export const createFlightModel: FlightModelFactory = (profile, environment, previous) => {
-  const driver = profile.model === 'custom' ? profile.create() : createFixedWingDriver(profile);
-  return createGuidedFlight(profile, driver, environment, previous);
+  validateMotion(profile);
+  return createGuidedFlight(profile, environment, previous);
 };
