@@ -60,6 +60,17 @@ export const messages = {
     invalid: '請檢查名稱或帳號格式',
     session: '僅本次飛行生效',
   },
+  release: {
+    title: '更新內容',
+    check: '檢查更新',
+    checking: '檢查中…',
+    current: '已是最新版本。',
+    failed: '無法檢查更新，請重試。',
+    download: '下載 v{{version}}',
+    history: '完整更新記錄',
+    licenses: '授權條款',
+    upcoming: '開發中',
+  },
   menu: {
     title: '飛行選單',
     settings: '飛行設定',

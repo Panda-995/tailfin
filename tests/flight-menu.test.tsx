@@ -16,6 +16,7 @@ import { describeFrame, type RevisitControls } from '@/navigation/flight-frame';
 import { createInitialTelemetry } from '@/simulation/flight-atmosphere';
 import { FlybyDialog } from '@/ui/atlas/FlybyDialog';
 import { FlightShortcuts } from '@/ui/menu/FlightShortcuts';
+import { ReleaseMenu } from '@/ui/menu/ReleaseMenu';
 import { Hangar } from '@/ui/hangar/Hangar';
 import { LiveryStudio } from '@/ui/hangar/LiveryStudio';
 import { PhotoCollage } from '@/ui/album/PhotoCollage';
@@ -50,11 +51,113 @@ afterEach(() => {
   approve = false;
 });
 
-async function show(children: ReactNode, role: 'dialog' | 'searchbox' = 'dialog') {
+async function show(children: ReactNode, role: 'dialog' | 'searchbox' | 'button' = 'dialog') {
   const session = await createLanguageSession({ saved: 'en', languages: ['en'], save: () => true });
   render(<LanguageProvider session={session}>{children}</LanguageProvider>);
   await screen.findByRole(role);
 }
+
+describe('release menu', () => {
+  const build = {
+    version: '0.1.0-beta.1',
+    revision: '123abcd',
+    highlights: ['Fly solo.'],
+    upcoming: ['Try <b>new</b> aircraft.'],
+  };
+
+  async function openNotes(
+    platform: string | null = 'darwin-arm64',
+    highlights = build.highlights,
+  ) {
+    if (platform) vi.stubGlobal('__TAILFIN_DESKTOP__', { version: build.version, platform });
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal('fetch', fetch);
+    const user = userEvent.setup();
+    await show(<ReleaseMenu build={{ ...build, highlights }} />, 'button');
+    const trigger = screen.getByRole('button', { name: /What’s new/ });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    const dialog = within(await screen.findByRole('dialog', { name: 'What’s new' }));
+    expect(fetch).not.toHaveBeenCalled();
+    return { user, fetch, trigger, dialog };
+  }
+
+  it('shows the checkout revision and plain-text draft without desktop controls', async () => {
+    const { trigger, dialog, user, fetch } = await openNotes(null);
+    expect(trigger.textContent).toContain('v0.1.0-beta.1-dev · 123abcd');
+    expect(dialog.getByText(/In development/)).toBeDefined();
+    expect(dialog.getByText('Try <b>new</b> aircraft.')).toBeDefined();
+    expect(dialog.queryByRole('button', { name: 'Check for updates' })).toBeNull();
+    expect(dialog.queryByRole('link', { name: 'Licenses' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('labels draft notes in a local desktop build without release highlights', async () => {
+    const { dialog } = await openNotes('darwin-arm64', []);
+    expect(dialog.getByText(/In development/)).toBeDefined();
+    expect(dialog.getByText('Try <b>new</b> aircraft.')).toBeDefined();
+    expect(dialog.getByRole('button', { name: 'Check for updates' })).toBeDefined();
+  });
+
+  it.each([
+    ['darwin-arm64', 'Tailfin-macOS-arm64.dmg'],
+    ['darwin-amd64', 'Tailfin-macOS-x64.dmg'],
+    ['windows-amd64', 'Tailfin-Windows-x64.exe'],
+  ])(
+    'only checks on demand and downloads the matching installer for %s',
+    async (platform, file) => {
+      const { user, fetch, dialog } = await openNotes(platform);
+      expect(dialog.getByText('Fly solo.')).toBeDefined();
+      expect(dialog.queryByText(/In development/)).toBeNull();
+      expect(dialog.getByRole('link', { name: 'Licenses' }).getAttribute('href')).toBe(
+        '/licenses.txt',
+      );
+      const pending = deferred<Response>();
+      fetch.mockReturnValueOnce(pending.promise);
+      const button = dialog.getByRole('button', { name: 'Check for updates' });
+      await user.click(button);
+      expect(dialog.getByRole('status').textContent).toBe('Checking…');
+      await user.click(button);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(
+        '/_tailfin/updates',
+        expect.objectContaining({ redirect: 'error' }),
+      );
+      pending.resolve(
+        Response.json({ status: 'available', version: '0.1.0', url: 'https://example.com' }),
+      );
+      const download = await dialog.findByRole('link', { name: 'Get v0.1.0' });
+      expect(download.getAttribute('href')).toBe(
+        'https://github.com/felixpy/tailfin/releases/download/v0.1.0/' + file,
+      );
+      expect(download.getAttribute('download')).toBe(file);
+    },
+  );
+
+  it('allows retry after offline and malformed responses, and cancels on close', async () => {
+    const { user, fetch, dialog } = await openNotes();
+    fetch
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockResolvedValueOnce(
+        Response.json({ status: 'current', version: '0.1.0' }, { status: 206 }),
+      )
+      .mockResolvedValueOnce(Response.json({ status: 'available', version: '1.2.3/../' }))
+      .mockResolvedValueOnce(Response.json({ status: 'current', version: '0.1.0' }))
+      .mockReturnValueOnce(deferred<Response>().promise);
+    const button = dialog.getByRole('button', { name: 'Check for updates' });
+    for (let i = 0; i < 3; i++) {
+      await user.click(button);
+      expect(await dialog.findByText(/Couldn’t check/)).toBeDefined();
+      expect(dialog.queryByRole('link', { name: /Get v/ })).toBeNull();
+    }
+    await user.click(button);
+    expect(await dialog.findByText(/up to date/)).toBeDefined();
+    await user.click(button);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(fetch.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true));
+  });
+});
 
 function visibleControls(...expected: string[]) {
   const entries = agent

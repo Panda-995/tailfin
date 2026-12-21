@@ -62,6 +62,17 @@ export const messages = {
     invalid: 'Sprawdź nazwę lub identyfikator',
     session: 'Zastosowano tylko w tej sesji',
   },
+  release: {
+    title: 'Co nowego',
+    check: 'Sprawdź aktualizacje',
+    checking: 'Sprawdzanie…',
+    current: 'Masz najnowszą wersję.',
+    failed: 'Nie udało się sprawdzić aktualizacji. Spróbuj ponownie.',
+    download: 'Pobierz v{{version}}',
+    history: 'Historia zmian',
+    licenses: 'Licencje',
+    upcoming: 'W przygotowaniu',
+  },
   menu: {
     title: 'Menu lotu',
     settings: 'Ustawienia lotu',

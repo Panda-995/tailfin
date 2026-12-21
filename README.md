@@ -26,7 +26,13 @@ Tailfin is built for sightseeing and aerial photography, with assisted controls 
 
 ## First flight
 
-### AI agent
+### Desktop
+
+[Download Tailfin](https://felixpy.github.io/tailfin/#download) for Windows x64 or macOS (Apple silicon or Intel). The launcher opens the game in Chrome or Edge with WebGPU. You need internet access for maps. No Git or Node.js required.
+
+Windows builds are unsigned and Mac builds lack notarization. See [installation and updates](docs/releases.md#installation) for verification, system prompts and release notes.
+
+### From source with an AI agent
 
 Paste this into Codex, Claude Code, or another AI coding agent.
 
@@ -34,7 +40,7 @@ Paste this into Codex, Claude Code, or another AI coding agent.
 Install any missing prerequisites for https://github.com/felixpy/tailfin, run it locally and open the game in Chrome.
 ```
 
-### Manual setup
+### From source by hand
 
 You'll need [Git](https://git-scm.com/install/), [Node.js](https://nodejs.org/en/download) (24 recommended, or 22.22+) and [pnpm](https://pnpm.io/installation). We recommend [fnm](https://github.com/Schniz/fnm) for managing Node.js versions.
 

@@ -149,6 +149,7 @@ async function bundle(args) {
       'src',
       'public',
       'package.json',
+      'CHANGELOG.md',
       'index.html',
       'tsconfig.json',
       'vite.config.ts',

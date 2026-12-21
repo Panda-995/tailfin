@@ -60,6 +60,17 @@ export const messages = {
     invalid: '이름이나 계정을 확인하세요',
     session: '이번 비행에만 적용됨',
   },
+  release: {
+    title: '새 소식',
+    check: '업데이트 확인',
+    checking: '확인 중…',
+    current: '최신 버전입니다.',
+    failed: '업데이트를 확인할 수 없습니다. 다시 시도하세요.',
+    download: 'v{{version}} 다운로드',
+    history: '전체 변경 기록',
+    licenses: '라이선스',
+    upcoming: '개발 중',
+  },
   menu: {
     title: '비행 메뉴',
     settings: '비행 설정',

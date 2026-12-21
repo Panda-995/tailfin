@@ -60,6 +60,17 @@ export const messages = {
     invalid: 'Check the name or handle',
     session: 'Applied for this session only',
   },
+  release: {
+    title: 'What’s new',
+    check: 'Check for updates',
+    checking: 'Checking…',
+    current: 'You’re up to date.',
+    failed: 'Couldn’t check for updates. Try again.',
+    download: 'Get v{{version}}',
+    history: 'Full changelog',
+    licenses: 'Licenses',
+    upcoming: 'In development',
+  },
   menu: {
     title: 'Flight menu',
     settings: 'Flight settings',

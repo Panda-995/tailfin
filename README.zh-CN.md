@@ -26,7 +26,13 @@ Tailfin 专注于空中观光和飞行摄影，通过辅助操控让新手也能
 
 ## 首次飞行
 
-### AI Agent
+### 桌面版
+
+[下载 Tailfin](https://felixpy.github.io/tailfin/#download)，选择 Windows x64 或 macOS（Apple 芯片或 Intel）。启动器会用支持 WebGPU 的 Chrome 或 Edge 打开游戏。地图需要联网加载，无需安装 Git 或 Node.js。
+
+Windows 版本未签名，Mac 版本未经公证。文件校验、系统提示和版本说明见[安装与更新](docs/releases.md#installation)。
+
+### 用 AI Agent 从源码运行
 
 将下面这句话发给 Codex、Claude Code 或其他 AI 编程助手。
 
@@ -34,7 +40,7 @@ Tailfin 专注于空中观光和飞行摄影，通过辅助操控让新手也能
 请在本机安装并启动 https://github.com/felixpy/tailfin，自动补齐所需环境，然后用 Chrome 打开游戏。
 ```
 
-### 手动安装
+### 手动从源码运行
 
 准备好 [Git](https://git-scm.com/install/)、[Node.js](https://nodejs.org/en/download)（推荐 24，也支持 22.22+）和 [pnpm](https://pnpm.io/installation)。推荐使用 [fnm](https://github.com/Schniz/fnm) 管理 Node.js 版本。
 

@@ -60,6 +60,17 @@ export const messages = {
     invalid: '名前またはアカウント名を確認してください',
     session: '今回のフライトにのみ適用',
   },
+  release: {
+    title: '更新内容',
+    check: '更新を確認',
+    checking: '確認中…',
+    current: '最新バージョンです。',
+    failed: '更新を確認できません。もう一度お試しください。',
+    download: 'v{{version}} をダウンロード',
+    history: 'すべての変更履歴',
+    licenses: 'ライセンス',
+    upcoming: '開発中',
+  },
   menu: {
     title: 'フライトメニュー',
     settings: 'フライト設定',

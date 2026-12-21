@@ -63,6 +63,17 @@ export const messages = {
     invalid: 'Confira o nome ou o usuário',
     session: 'Aplicado apenas nesta sessão',
   },
+  release: {
+    title: 'Novidades',
+    check: 'Buscar atualizações',
+    checking: 'Buscando…',
+    current: 'O Tailfin está atualizado.',
+    failed: 'Não foi possível buscar atualizações. Tente novamente.',
+    download: 'Baixar v{{version}}',
+    history: 'Histórico de alterações',
+    licenses: 'Licenças',
+    upcoming: 'Em desenvolvimento',
+  },
   menu: {
     title: 'Menu de voo',
     settings: 'Configurações de voo',

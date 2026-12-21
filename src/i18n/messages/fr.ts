@@ -63,6 +63,17 @@ export const messages = {
     invalid: 'Vérifiez le nom ou l’identifiant',
     session: 'Appliqué pour cette session uniquement',
   },
+  release: {
+    title: 'Nouveautés',
+    check: 'Vérifier les mises à jour',
+    checking: 'Vérification…',
+    current: 'Tailfin est à jour.',
+    failed: 'Vérification impossible. Réessayez.',
+    download: 'Télécharger v{{version}}',
+    history: 'Historique complet',
+    licenses: 'Licences',
+    upcoming: 'En développement',
+  },
   menu: {
     title: 'Menu de vol',
     settings: 'Réglages de vol',

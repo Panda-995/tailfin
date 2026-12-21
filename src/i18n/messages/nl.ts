@@ -63,6 +63,17 @@ export const messages = {
     invalid: 'Controleer de naam of gebruikersnaam',
     session: 'Alleen deze sessie toegepast',
   },
+  release: {
+    title: 'Wat is er nieuw?',
+    check: 'Controleren op updates',
+    checking: 'Controleren…',
+    current: 'Tailfin is up-to-date.',
+    failed: 'Controle op updates mislukt. Probeer het opnieuw.',
+    download: 'Download v{{version}}',
+    history: 'Alle wijzigingen',
+    licenses: 'Licenties',
+    upcoming: 'In ontwikkeling',
+  },
   menu: {
     title: 'Vluchtmenu',
     settings: 'Vluchtinstellingen',

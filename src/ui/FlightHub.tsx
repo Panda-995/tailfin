@@ -41,7 +41,7 @@ export function LoadingFlight() {
     <div className="tf-ui tf-loading">
       <Brand />
       <progress aria-label={t('app.prepare')} value={progress} max={1} />
-      <span>
+      <span className="tf-loading-status">
         {t('app.prepare')}　{format.percent(progress)}
       </span>
     </div>

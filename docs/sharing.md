@@ -9,7 +9,7 @@ tf:version=1;lat=67.98178;lon=12.90236;alt=6000;hdg=180;aircraft=a350-1000;shot=
 #Tailfin
 ```
 
-For a destination alone, use **World atlas → Copy flyby link**. Import also accepts a landmark ID such as [`lofoten-islands`](http://localhost:5173/?flight=tf:version=1;landmark=lofoten-islands) or a coordinate pair such as `68.15, 13.61`.
+For a destination alone, use **World atlas → Copy flyby link**. When a friend sends a desktop link starting with `http://127.0.0.1:37269/`, paste it directly into **Flyby → Import**. Import also accepts a landmark ID such as [`lofoten-islands`](http://localhost:5173/?flight=tf:version=1;landmark=lofoten-islands) or a coordinate pair such as `68.15, 13.61`.
 
 In view 1, drag to orbit and right-drag to pan. Both the album and flight codes keep the framing. When present, `panX` and `panY` describe horizontal and vertical displacement in fractions of the vehicle span. Press 1 again to centre the chase camera.
 

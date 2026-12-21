@@ -63,6 +63,17 @@ export const messages = {
     invalid: 'Name oder Benutzername prüfen',
     session: 'Nur für diese Sitzung übernommen',
   },
+  release: {
+    title: 'Neuigkeiten',
+    check: 'Nach Updates suchen',
+    checking: 'Suche läuft…',
+    current: 'Tailfin ist aktuell.',
+    failed: 'Suche fehlgeschlagen. Bitte erneut versuchen.',
+    download: 'v{{version}} herunterladen',
+    history: 'Alle Änderungen',
+    licenses: 'Lizenzen',
+    upcoming: 'In Entwicklung',
+  },
   menu: {
     title: 'Flugmenü',
     settings: 'Flugeinstellungen',
