@@ -84,10 +84,10 @@ jobs:
           codesign --verify --strict "$app"
           binary="$app/Contents/MacOS/Tailfin"
           if [[ "$TARGET" == darwin-arm64 ]]; then
-            lipo -verify_arch arm64 "$binary"
+            lipo "$binary" -verify_arch arm64
             node scripts/release-smoke.mjs "$TARGET" "$binary"
           else
-            lipo -verify_arch x86_64 "$binary"
+            lipo "$binary" -verify_arch x86_64
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
