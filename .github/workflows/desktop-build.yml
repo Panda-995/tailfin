@@ -35,7 +35,7 @@ jobs:
             runner: windows-2025
             file: Tailfin-Windows-x64.exe
           - target: darwin-arm64
-            runner: macos-15
+            runner: macos-26
             file: Tailfin-macOS-arm64.dmg
           - target: darwin-amd64
             runner: macos-15-intel
