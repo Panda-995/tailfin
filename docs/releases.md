@@ -58,7 +58,7 @@ pnpm build:desktop
 
 `pnpm build:desktop` embeds the game build (`dist/`) and license notices in the Go launcher under `.local/desktop/`. It defaults to the host architecture. Pass `windows-amd64`, `darwin-arm64` or `darwin-amd64` to select a target. Mac builds require macOS. Use `pnpm build:desktop --app-only` to skip the DMG.
 
-Take a photo, close and relaunch. Check **Album** and **What’s new**. [CI](../.github/workflows/desktop-build.yml) starts the Windows and Apple silicon binaries. It checks the Intel app’s signature and architecture, so test startup on an Intel Mac too.
+Take a photo, close and relaunch. Check **Album** and **What’s new**. [CI](../.github/workflows/desktop-build.yml) starts all three binaries on their native platforms without opening a browser. It also checks the signature and architecture of both Mac apps.
 
 ## Preview the website
 
