@@ -28,9 +28,9 @@ Tailfin 专注于空中观光和飞行摄影，通过辅助操控让新手也能
 
 ### 桌面版
 
-[下载 Tailfin](https://tailfin.felixpy.com/#download)，选择 Windows x64 或 macOS（Apple 芯片或 Intel）。v0.1.0 启动器会用 Chrome 或 Edge 打开游戏。需要启用 WebGPU 和硬件加速，地图需要联网加载。无需安装 Git 或 Node.js。
+[下载 Tailfin](https://tailfin.felixpy.com/#download)，选择 Windows x64 或 macOS（Apple 芯片或 Intel）。需要启用 WebGPU 和硬件加速，地图需要联网加载。无需安装 Git 或 Node.js。
 
-[用当前源码构建的桌面版](docs/releases.md#startup-and-shutdown)还可以用 Safari（仅 Mac）、Firefox 或系统默认浏览器打开游戏。
+[启动器](docs/releases.md#startup-and-shutdown)会依次尝试 Chrome、Edge、Safari（仅 Mac）和 Firefox。如果都无法打开，则尝试系统默认浏览器。
 
 Windows 版本未签名，Mac 版本未经公证。文件校验、系统提示和版本说明见[安装与更新](docs/releases.md#installation)。
 

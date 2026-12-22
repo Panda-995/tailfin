@@ -2,7 +2,7 @@
 
 ## Installation
 
-The v0.1.0 download looks for Chrome or Edge in its usual location. For additional browsers, see [builds from source](#startup-and-shutdown). You need WebGPU, hardware acceleration and an internet connection for maps. The game and launcher are bundled. You don’t need Git, Node.js or Go.
+Use Chrome, Edge, Safari (Mac only) or Firefox with WebGPU and hardware acceleration enabled. Maps need an internet connection. The game and launcher are bundled. You don’t need Git, Node.js or Go.
 
 [Download Tailfin](https://tailfin.felixpy.com/#download). If your browser can identify the right build, the main button downloads it directly. You can also pick a file under [System requirements](https://tailfin.felixpy.com/#installers).
 
@@ -28,7 +28,7 @@ Run the matching command in Downloads. Compare the SHA-256 hash with the release
 
 The launcher serves the bundled game only on this computer at `127.0.0.1:37269`. If no window connects within a minute, the launcher reports an error and exits.
 
-Desktop builds from this source try Chrome, Edge, Safari (Mac only), then Firefox. If none opens, the launcher asks the system’s default browser to open the game. Chrome and Edge open a dedicated window. Other browsers use a regular window or tab.
+The launcher tries Chrome, Edge, Safari (Mac only), then Firefox. If none opens, the launcher asks the system’s default browser to open the game. Chrome and Edge open a dedicated window. Other browsers use a regular window or tab.
 
 Use `--browser=auto` for the usual order or choose one browser with `--browser=chrome`, `--browser=edge`, `--browser=safari` (Mac), `--browser=firefox` or `--browser=default`. An explicit choice only tries that browser. For example, run `./Tailfin.app/Contents/MacOS/Tailfin --browser=safari` on Mac or `.\Tailfin-Windows-x64.exe --browser=firefox` in Windows PowerShell from the folder containing the app.
 

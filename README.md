@@ -28,9 +28,9 @@ Tailfin is built for sightseeing and aerial photography, with assisted controls 
 
 ### Desktop
 
-[Download Tailfin](https://tailfin.felixpy.com/#download) for Windows x64 or macOS (Apple silicon or Intel). The v0.1.0 launcher opens Chrome or Edge. You need WebGPU, hardware acceleration and internet access for maps. No Git or Node.js required.
+[Download Tailfin](https://tailfin.felixpy.com/#download) for Windows x64 or macOS (Apple silicon or Intel). You need WebGPU, hardware acceleration and internet access for maps. No Git or Node.js required.
 
-[Desktop builds from this source](docs/releases.md#startup-and-shutdown) also open Safari on Mac, Firefox or your system’s default browser.
+The [launcher](docs/releases.md#startup-and-shutdown) tries Chrome, Edge, Safari (Mac only) and Firefox in order. If none opens, it tries your default browser.
 
 Windows builds are unsigned and Mac builds lack notarization. See [installation and updates](docs/releases.md#installation) for verification, system prompts and release notes.
 
