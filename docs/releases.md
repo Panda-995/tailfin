@@ -2,7 +2,7 @@
 
 ## Installation
 
-Install Chrome or Edge in its usual location. You need WebGPU, hardware acceleration and an internet connection for maps. The game and launcher are bundled. You don’t need Git, Node.js or Go.
+The v0.1.0 download looks for Chrome or Edge in its usual location. For additional browsers, see [builds from source](#startup-and-shutdown). You need WebGPU, hardware acceleration and an internet connection for maps. The game and launcher are bundled. You don’t need Git, Node.js or Go.
 
 [Download Tailfin](https://tailfin.felixpy.com/#download). If your browser can identify the right build, the main button downloads it directly. You can also pick a file under [System requirements](https://tailfin.felixpy.com/#installers).
 
@@ -26,7 +26,13 @@ Run the matching command in Downloads. Compare the SHA-256 hash with the release
 
 ## Startup and shutdown
 
-The launcher serves the bundled game only on this computer at `127.0.0.1:37269`. It opens a dedicated window in Chrome, falling back to Edge. If no window connects within a minute, the launcher reports an error and exits.
+The launcher serves the bundled game only on this computer at `127.0.0.1:37269`. If no window connects within a minute, the launcher reports an error and exits.
+
+Desktop builds from this source try Chrome, Edge, Safari (Mac only), then Firefox. If none opens, the launcher asks the system’s default browser to open the game. Chrome and Edge open a dedicated window. Other browsers use a regular window or tab.
+
+Use `--browser=auto` for the usual order or choose one browser with `--browser=chrome`, `--browser=edge`, `--browser=safari` (Mac), `--browser=firefox` or `--browser=default`. An explicit choice only tries that browser. For example, run `./Tailfin.app/Contents/MacOS/Tailfin --browser=safari` on Mac or `.\Tailfin-Windows-x64.exe --browser=firefox` in Windows PowerShell from the folder containing the app.
+
+WebGPU availability depends on the browser, operating system, graphics hardware and settings. If the game opens but WebGPU cannot start, enable hardware acceleration and reload, or choose **Copy game link**. Keep that page open until the link loads in another browser on the same computer.
 
 Close every Tailfin window or tab to quit. Other browser tabs can stay open. Each Tailfin page keeps a local event stream open while you play. After the last stream closes, the launcher waits eight seconds for a refresh or reconnect, then exits on the next one-second check and frees the port.
 
@@ -37,7 +43,7 @@ The `--serve-only` flag skips both browser launch and automatic shutdown. Stop a
 - **Desktop** — Choose **Esc → What’s new → Check for updates**. Even beta builds check GitHub for stable releases only. Select the new version to download the matching installer. Verify the download, close Tailfin and replace the app or EXE.
 - **Git checkout** — The menu shows development notes. On a clean tracking branch, run `git pull --ff-only`, `pnpm install --frozen-lockfile` and `pnpm dev`.
 
-Photos and settings belong to a browser profile and address. Desktop and development builds keep separate collections. Export photos from **Album** before switching browsers or clearing site data.
+Photos and settings belong to a browser profile and address. Desktop and development builds keep separate collections. Export photos from **Album** before switching browsers, ending a private browsing session or clearing site data.
 
 ## Build and test
 

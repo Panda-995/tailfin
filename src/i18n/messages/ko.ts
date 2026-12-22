@@ -107,6 +107,10 @@ export const messages = {
     session: '설정을 저장할 수 없습니다. 새로고침 전까지만 적용됩니다.',
   },
   app: {
+    gpuFailed: 'WebGPU를 시작할 수 없습니다',
+    switchBrowser:
+      '그래픽 가속을 켜고 새로고침하세요. 이 컴퓨터에서 다른 브라우저를 사용하려면 이 창을 열어 둔 채 다른 브라우저에 링크를 붙여넣으세요.',
+    copyAddress: '게임 링크 복사',
     prepare: '비행 준비 중',
     unsupported: '비행에 WebGPU가 필요합니다',
     requirements:

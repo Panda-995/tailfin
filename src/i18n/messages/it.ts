@@ -110,6 +110,10 @@ export const messages = {
     session: 'Salvataggio non disponibile. La scelta vale fino alla ricarica.',
   },
   app: {
+    gpuFailed: 'Impossibile avviare WebGPU',
+    switchBrowser:
+      'Attiva l’accelerazione grafica e ricarica la pagina. Per provare un altro browser su questo computer, lascia aperta questa finestra e incolla il link nell’altro browser.',
+    copyAddress: 'Copia link del gioco',
     prepare: 'Preparazione del volo',
     unsupported: 'Per volare serve WebGPU',
     requirements:

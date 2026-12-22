@@ -107,6 +107,10 @@ export const messages = {
     session: '无法保存偏好。本次选择在刷新前有效。',
   },
   app: {
+    gpuFailed: '无法启动 WebGPU',
+    switchBrowser:
+      '请开启图形加速后重新加载。要换浏览器，请保持此窗口打开，将游戏链接粘贴到这台电脑上的另一个浏览器。',
+    copyAddress: '复制游戏链接',
     prepare: '正在准备飞行',
     unsupported: '飞行需要 WebGPU 支持',
     requirements:

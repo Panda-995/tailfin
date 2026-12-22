@@ -4,6 +4,7 @@ import type { TelemetryFrameStats } from '@engine/core/telemetry';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three/webgpu';
 import { disposeObject3D } from './dispose';
+import { WebGPUInitializationError } from './webgpu-error';
 
 /**
  * Compensates Three.js vertical FOV on portrait and narrow viewports (`aspect < 1.15`) so
@@ -124,7 +125,6 @@ export function ThreeWebGPUViewport({
     let cancelled = false;
     let initialized = false;
     let rafId = 0;
-    let hiddenPaused = false;
     let controller: ThreeWebGPUController | null = null;
     let extraTelemetry: Pick<TelemetryFrameStats, 'entities' | 'entityLabel'> = {};
 
@@ -202,7 +202,7 @@ export function ThreeWebGPUViewport({
         const backendObj = renderer.backend as { isWebGPUBackend?: boolean } | undefined;
         const isWebGPU = Boolean(backendObj?.isWebGPUBackend);
         const backendLabel = isWebGPU ? 'WebGPU (TSL)' : 'WebGL2 (TSL)';
-        if (!isWebGPU) throw new Error('A WebGPU adapter is required');
+        if (!isWebGPU) throw new WebGPUInitializationError('A WebGPU adapter is required');
         renderer.onDeviceLost = (details) => {
           if (!cancelled) {
             cancelAnimationFrame(rafId);
@@ -229,12 +229,6 @@ export function ThreeWebGPUViewport({
             }
           }),
         );
-
-        if (pauseWhenHidden) {
-          disposables.listen(document, 'visibilitychange', () => {
-            hiddenPaused = document.visibilityState !== 'visible';
-          });
-        }
 
         const ctx: ThreeWebGPUContext = {
           container,
@@ -319,7 +313,7 @@ export function ThreeWebGPUViewport({
 
           const rawDeltaMs = now - lastTime;
           lastTime = now;
-          if (hiddenPaused) return;
+          if (pauseWhenHidden && document.hidden) return;
 
           const vp = viewportControls.state;
           if (!vp.paused) controller?.observeFrameTime?.(rawDeltaMs);
@@ -357,7 +351,12 @@ export function ThreeWebGPUViewport({
       })
       .catch((error) => {
         if (!cancelled) {
-          setFailure(error instanceof Error ? error : new Error(String(error)));
+          const cause = error instanceof Error ? error : new Error(String(error));
+          setFailure(
+            initialized
+              ? cause
+              : new WebGPUInitializationError('Could not initialize WebGPU', { cause }),
+          );
         }
       });
 

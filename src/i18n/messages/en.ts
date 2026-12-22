@@ -107,6 +107,10 @@ export const messages = {
     session: 'Storage unavailable. This choice lasts until you reload.',
   },
   app: {
+    gpuFailed: 'WebGPU couldn’t start',
+    switchBrowser:
+      'Enable graphics acceleration and reload. To try a different browser on this computer, keep this window open and paste the link there.',
+    copyAddress: 'Copy game link',
     prepare: 'Preparing flight',
     unsupported: 'This flight requires WebGPU',
     requirements:

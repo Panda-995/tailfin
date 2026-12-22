@@ -28,7 +28,9 @@ Tailfin 专注于空中观光和飞行摄影，通过辅助操控让新手也能
 
 ### 桌面版
 
-[下载 Tailfin](https://tailfin.felixpy.com/#download)，选择 Windows x64 或 macOS（Apple 芯片或 Intel）。启动器会用支持 WebGPU 的 Chrome 或 Edge 打开游戏。地图需要联网加载，无需安装 Git 或 Node.js。
+[下载 Tailfin](https://tailfin.felixpy.com/#download)，选择 Windows x64 或 macOS（Apple 芯片或 Intel）。v0.1.0 启动器会用 Chrome 或 Edge 打开游戏。需要启用 WebGPU 和硬件加速，地图需要联网加载。无需安装 Git 或 Node.js。
+
+[用当前源码构建的桌面版](docs/releases.md#startup-and-shutdown)还可以用 Safari（仅 Mac）、Firefox 或系统默认浏览器打开游戏。
 
 Windows 版本未签名，Mac 版本未经公证。文件校验、系统提示和版本说明见[安装与更新](docs/releases.md#installation)。
 
@@ -37,7 +39,7 @@ Windows 版本未签名，Mac 版本未经公证。文件校验、系统提示�
 将下面这句话发给 Codex、Claude Code 或其他 AI 编程助手。
 
 ```text
-请在本机安装并启动 https://github.com/felixpy/tailfin，自动补齐所需环境，然后用 Chrome 打开游戏。
+请在本机安装并启动 https://github.com/felixpy/tailfin，自动补齐所需环境，然后用已启用 WebGPU 的桌面浏览器打开游戏。
 ```
 
 ### 手动从源码运行
@@ -53,7 +55,7 @@ pnpm install
 pnpm dev
 ```
 
-保持终端运行，用支持 WebGPU 并开启硬件加速的桌面版 [Chrome](https://www.google.com/chrome/) 打开终端显示的本地地址，通常是 [localhost:5173](http://localhost:5173/)。仓库已包含飞机和音效，地图会在飞行中联网加载。
+保持终端运行，用已启用 WebGPU 和硬件加速的 Chrome、Edge、Safari（仅 Mac）或 Firefox 打开终端显示的本地地址，通常是 [localhost:5173](http://localhost:5173/)。仓库已包含飞机和音效，地图会在飞行中联网加载。
 
 飞机已在少女峰上空自动巡航。按 <kbd>2</kbd> 进入驾驶舱，拖动鼠标看看四周，再按 <kbd>K</kbd> 拍下第一张照片。
 

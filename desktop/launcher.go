@@ -19,7 +19,7 @@ type desktop struct {
 	Platform string `json:"platform"`
 }
 
-func launch(root fs.FS, build desktop, serveOnly bool) error {
+func launch(root fs.FS, build desktop, serveOnly bool, browserChoice string) error {
 	windows := &windowTracker{}
 	site, err := newSite(root, build, windows, updateClient())
 	if err != nil {
@@ -36,12 +36,16 @@ func launch(root fs.FS, build desktop, serveOnly bool) error {
 		fmt.Println(origin + "/")
 		return server.Serve(listener)
 	}
-	if err := openWindow(origin + "/"); err != nil {
-		return err
-	}
 	defer server.Close()
-	ended := make(chan error, 1)
+	// The system URL handler can block even after the page connects.
+	// Keep tracking the browser session while it runs.
+	ended := make(chan error, 2)
 	go func() { ended <- server.Serve(listener) }()
+	go func() {
+		if err := openWindow(browserChoice, browserOptions()); err != nil {
+			ended <- err
+		}
+	}()
 	timeout := time.Now().Add(time.Minute)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -76,7 +80,7 @@ func (windows *windowTracker) finished(now, timeout time.Time) (bool, error) {
 		return now.Sub(windows.lastClose) >= 8*time.Second, nil
 	}
 	if now.After(timeout) {
-		return true, errors.New("Tailfin didn't connect to the browser. Check that Chrome or Edge can open local pages, then try again.")
+		return true, errors.New("Tailfin didn't connect to the browser. Check that it can open local pages or try another browser with --browser.")
 	}
 	return false, nil
 }

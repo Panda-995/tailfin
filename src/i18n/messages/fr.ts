@@ -110,6 +110,10 @@ export const messages = {
     session: 'Enregistrement impossible. Ce choix reste actif jusqu’au rechargement.',
   },
   app: {
+    gpuFailed: 'Impossible de démarrer WebGPU',
+    switchBrowser:
+      'Activez l’accélération graphique et rechargez la page. Pour essayer un autre navigateur sur cet ordinateur, laissez cette fenêtre ouverte et collez le lien dans l’autre navigateur.',
+    copyAddress: 'Copier le lien du jeu',
     prepare: 'Préparation du vol',
     unsupported: 'Ce vol nécessite WebGPU',
     requirements:

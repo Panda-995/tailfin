@@ -110,6 +110,10 @@ export const messages = {
     session: 'Não foi possível salvar. A escolha vale até recarregar a página.',
   },
   app: {
+    gpuFailed: 'Não foi possível iniciar o WebGPU',
+    switchBrowser:
+      'Ative a aceleração gráfica e recarregue a página. Para testar outro navegador neste computador, deixe esta janela aberta e cole o link no outro navegador.',
+    copyAddress: 'Copiar link do jogo',
     prepare: 'Preparando o voo',
     unsupported: 'Este voo requer WebGPU',
     requirements:

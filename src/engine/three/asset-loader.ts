@@ -42,11 +42,19 @@ function getSharedDracoLoader(): DRACOLoader {
  */
 export function yieldToMain(): Promise<void> {
   return new Promise<void>((resolve) => {
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => resolve());
-    } else {
+    if (typeof requestAnimationFrame !== 'function') {
       setTimeout(resolve, 0);
+      return;
     }
+    // A covered Safari window can suspend animation frames during a browser handoff.
+    const frame = requestAnimationFrame(() => {
+      clearTimeout(fallback);
+      resolve();
+    });
+    const fallback = setTimeout(() => {
+      cancelAnimationFrame(frame);
+      resolve();
+    }, 250);
   });
 }
 

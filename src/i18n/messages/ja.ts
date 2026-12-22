@@ -107,6 +107,10 @@ export const messages = {
     session: '設定を保存できません。再読み込みまで有効です。',
   },
   app: {
+    gpuFailed: 'WebGPU を起動できませんでした',
+    switchBrowser:
+      'グラフィック アクセラレーションを有効にして再読み込みしてください。このパソコンで別のブラウザーを試す場合は、このウィンドウを開いたまま、リンクを別のブラウザーに貼り付けてください。',
+    copyAddress: 'ゲームのリンクをコピー',
     prepare: 'フライトを準備中',
     unsupported: '飛行には WebGPU が必要です',
     requirements:

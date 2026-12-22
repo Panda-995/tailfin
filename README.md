@@ -28,7 +28,9 @@ Tailfin is built for sightseeing and aerial photography, with assisted controls 
 
 ### Desktop
 
-[Download Tailfin](https://tailfin.felixpy.com/#download) for Windows x64 or macOS (Apple silicon or Intel). The launcher opens the game in Chrome or Edge with WebGPU. You need internet access for maps. No Git or Node.js required.
+[Download Tailfin](https://tailfin.felixpy.com/#download) for Windows x64 or macOS (Apple silicon or Intel). The v0.1.0 launcher opens Chrome or Edge. You need WebGPU, hardware acceleration and internet access for maps. No Git or Node.js required.
+
+[Desktop builds from this source](docs/releases.md#startup-and-shutdown) also open Safari on Mac, Firefox or your system’s default browser.
 
 Windows builds are unsigned and Mac builds lack notarization. See [installation and updates](docs/releases.md#installation) for verification, system prompts and release notes.
 
@@ -37,7 +39,7 @@ Windows builds are unsigned and Mac builds lack notarization. See [installation 
 Paste this into Codex, Claude Code, or another AI coding agent.
 
 ```text
-Install any missing prerequisites for https://github.com/felixpy/tailfin, run it locally and open the game in Chrome.
+Install any missing prerequisites for https://github.com/felixpy/tailfin, run it locally and open the game in a desktop browser with WebGPU enabled.
 ```
 
 ### From source by hand
@@ -53,7 +55,7 @@ pnpm install
 pnpm dev
 ```
 
-Leave the terminal running. Open the address it prints (usually [localhost:5173](http://localhost:5173/)) in desktop [Chrome](https://www.google.com/chrome/) with WebGPU and hardware acceleration enabled. Aircraft and sounds are included. Maps stream over the internet as you fly.
+Leave the terminal running. Open the address it prints (usually [localhost:5173](http://localhost:5173/)) in Chrome, Edge, Safari on Mac or Firefox with WebGPU and hardware acceleration enabled. Aircraft and sounds are included. Maps stream over the internet as you fly.
 
 Autopilot is already flying over the Jungfrau. Press <kbd>2</kbd> to enter the flight deck, drag to look around, then press <kbd>K</kbd> to take your first photograph.
 

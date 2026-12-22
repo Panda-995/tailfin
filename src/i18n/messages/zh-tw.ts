@@ -107,6 +107,10 @@ export const messages = {
     session: '無法儲存偏好設定，重新整理後會還原。',
   },
   app: {
+    gpuFailed: '無法啟動 WebGPU',
+    switchBrowser:
+      '請開啟圖形加速後重新載入。如要改用其他瀏覽器，請保持此視窗開啟，將遊戲連結貼到這台電腦上的另一個瀏覽器。',
+    copyAddress: '複製遊戲連結',
     prepare: '正在準備飛行',
     unsupported: '飛行需要 WebGPU 支援',
     requirements:

@@ -110,6 +110,10 @@ export const messages = {
     session: 'Opslaan lukt niet. De keuze geldt tot je de pagina herlaadt.',
   },
   app: {
+    gpuFailed: 'WebGPU kon niet starten',
+    switchBrowser:
+      'Schakel grafische versnelling in en laad de pagina opnieuw. Wil je een andere browser op deze computer proberen? Laat dit venster open en plak de link in die browser.',
+    copyAddress: 'Link naar het spel kopiëren',
     prepare: 'Vlucht voorbereiden',
     unsupported: 'Voor deze vlucht is WebGPU nodig',
     requirements:

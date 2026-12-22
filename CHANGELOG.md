@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Highlights
+
+- Fly in Safari on Mac or Firefox on Mac and Windows with WebGPU enabled. The launcher can also open your system’s default browser.
+- If WebGPU can’t start, copy the local game link and open it in another browser on the same computer.
+
 <!-- commits:start -->
 
 <!-- commits:end -->

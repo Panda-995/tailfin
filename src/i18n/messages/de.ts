@@ -110,6 +110,10 @@ export const messages = {
     session: 'Speichern nicht möglich. Die Auswahl gilt bis zum Neuladen.',
   },
   app: {
+    gpuFailed: 'WebGPU konnte nicht gestartet werden',
+    switchBrowser:
+      'Aktiviere die Grafikbeschleunigung und lade die Seite neu. Um einen anderen Browser auf diesem Computer zu nutzen, lass dieses Fenster offen und füge dort den Link ein.',
+    copyAddress: 'Spiellink kopieren',
     prepare: 'Flug wird vorbereitet',
     unsupported: 'Dieser Flug erfordert WebGPU',
     requirements:
