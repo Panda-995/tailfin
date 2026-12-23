@@ -1,0 +1,9 @@
+services:
+  tailfin:
+    image: ghcr.io/panda-995/tailfin:latest
+    container_name: tailfin
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:80"
+    environment:
+      TZ: Asia/Shanghai
